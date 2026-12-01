@@ -16,4 +16,5 @@ public class CoverGenerationRequest {
     private String size = "2560x1440";
     private String style = "默认";
     private String prompt = "";
+    private boolean backgroundOnly;
 }

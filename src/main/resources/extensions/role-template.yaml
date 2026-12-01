@@ -1,0 +1,25 @@
+apiVersion: v1alpha1
+kind: Role
+metadata:
+  name: cover-image-role-manage
+  labels:
+    halo.run/role-template: "true"
+  annotations:
+    rbac.authorization.halo.run/dependencies: |
+      ["role-template-manage-posts"]
+    rbac.authorization.halo.run/module: 封面图
+    rbac.authorization.halo.run/display-name: 管理文章封面
+    rbac.authorization.halo.run/ui-permissions: |
+      ["plugin:coverImage:manage"]
+rules:
+  - apiGroups: ["coverimage.lik.cc"]
+    resources: ["previews/generate", "previews/article-image"]
+    verbs: ["create"]
+  - apiGroups: ["coverimage.lik.cc"]
+    resources: ["covers"]
+    verbs: ["update"]
+  - apiGroups: ["coverimage.lik.cc"]
+    resources: ["missing-covers"]
+    verbs: ["list", "update"]
+  - nonResourceURLs: ["/apis/coverimage.lik.cc/v1alpha1/optimize-prompt/*"]
+    verbs: ["create"]

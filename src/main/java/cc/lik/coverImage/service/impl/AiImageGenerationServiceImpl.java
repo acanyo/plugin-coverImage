@@ -22,7 +22,6 @@ import run.halo.aifoundation.exception.DefaultModelNotConfiguredException;
 import run.halo.aifoundation.exception.ModelNotFoundException;
 import run.halo.aifoundation.exception.UnsupportedModelCapabilityException;
 import run.halo.aifoundation.image.GenerateImageRequest;
-import run.halo.aifoundation.image.GenerateImageResult;
 import run.halo.aifoundation.image.ImageResponseFormat;
 import run.halo.aifoundation.media.GeneratedFile;
 import run.halo.app.content.PostContentService;
@@ -47,6 +46,15 @@ public class AiImageGenerationServiceImpl implements AiImageGenerationService {
     @Override
     public Mono<String> generateImage(Post post, String modelName, String size, String style,
         String promptTemplate) {
+        return generateCandidate(post, modelName, size, style, promptTemplate, false)
+            .flatMap(file -> storeImage(file, post))
+            .doOnSuccess(url -> log.info("AI 基座封面图生成成功: {}", url))
+            .doOnError(error -> log.error("AI 基座封面图生成失败: {}", error.getMessage()));
+    }
+
+    @Override
+    public Mono<GeneratedFile> generateCandidate(Post post, String modelName, String size, String style,
+        String promptTemplate, boolean backgroundOnly) {
         log.info("开始通过 AI 基座生成文章[{}]封面，模型: {}, 尺寸: {}, 风格: {}",
             post.getSpec().getTitle(), modelName, size, style);
 
@@ -56,7 +64,8 @@ public class AiImageGenerationServiceImpl implements AiImageGenerationService {
                 String effectivePrompt = hasText(promptTemplate)
                     ? promptTemplate : config.getPromptTemplate();
                 return buildPrompt(post, effectivePrompt, style)
-                    .flatMap(prompt -> generateAndStore(post, modelName, prompt, size));
+                    .map(prompt -> backgroundOnly ? prompt + "\n仅绘制无字封面底图，保留可叠加标题的留白区域。画面中不要出现文字、Logo 或水印。" : prompt)
+                    .flatMap(prompt -> requestImage(modelName, prompt, size));
             })
             .onErrorMap(DefaultModelNotConfiguredException.class, error ->
                 new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -66,9 +75,7 @@ public class AiImageGenerationServiceImpl implements AiImageGenerationService {
             .onErrorMap(UnsupportedModelCapabilityException.class, error ->
                 new ResponseStatusException(HttpStatus.BAD_REQUEST, "所选模型不支持文字生成图片", error))
             .onErrorMap(AiFoundationException.class, error ->
-                new ResponseStatusException(HttpStatus.BAD_GATEWAY, error.getMessage(), error))
-            .doOnSuccess(url -> log.info("AI 基座封面图生成成功: {}", url))
-            .doOnError(error -> log.error("AI 基座封面图生成失败: {}", error.getMessage()));
+                new ResponseStatusException(HttpStatus.BAD_GATEWAY, error.getMessage(), error));
     }
 
     private Mono<AiModelService> aiModelService() {
@@ -76,7 +83,7 @@ public class AiImageGenerationServiceImpl implements AiImageGenerationService {
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 基座未启用")));
     }
 
-    private Mono<String> generateAndStore(Post post, String requestedModelName, String prompt,
+    private Mono<GeneratedFile> requestImage(String requestedModelName, String prompt,
         String size) {
         String modelName = hasText(requestedModelName) ? requestedModelName : null;
         var requestBuilder = GenerateImageRequest.builder()
@@ -94,18 +101,16 @@ public class AiImageGenerationServiceImpl implements AiImageGenerationService {
         return aiModelService()
             .flatMap(service -> service.imageGenerationModel(modelName))
             .flatMap(model -> model.generateImage(request))
-            .flatMap(result -> storeFirstImage(result, post));
+            .flatMap(result -> {
+                if (result.getImages() == null || result.getImages().isEmpty()) {
+                    return Mono.error(new IllegalStateException("AI 基座未返回图片"));
+                }
+                return Mono.justOrEmpty(result.getImages().getFirst())
+                    .switchIfEmpty(Mono.error(new IllegalStateException("AI 基座返回了空图片")));
+            });
     }
 
-    private Mono<String> storeFirstImage(GenerateImageResult result, Post post) {
-        if (result == null || result.getImages() == null || result.getImages().isEmpty()) {
-            return Mono.error(new IllegalStateException("AI 基座未返回图片"));
-        }
-
-        GeneratedFile file = result.getImages().getFirst();
-        if (file == null) {
-            return Mono.error(new IllegalStateException("AI 基座返回了空图片"));
-        }
+    private Mono<String> storeImage(GeneratedFile file, Post post) {
         if (file.isUrl()) {
             return imageTransferService.updateFile(file.getUrl(), post);
         }

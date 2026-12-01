@@ -81,7 +81,7 @@ public class CoverImageEndpoint implements CustomEndpoint {
         String postName = request.pathVariable("postName");
         return request.bodyToMono(CoverGenerationRequest.class)
             .switchIfEmpty(Mono.fromSupplier(() -> legacyQueryRequest(request)))
-            .flatMap(this::validateRequest)
+            .flatMap(CoverImageEndpoint::validateRequest)
             .flatMap(generationRequest -> generateAndSetCover(postName, generationRequest))
             .flatMap(imageUrl -> ServerResponse.ok()
                 .contentType(MediaType.APPLICATION_JSON)
@@ -113,7 +113,7 @@ public class CoverImageEndpoint implements CustomEndpoint {
             .orElse(bodyValue);
     }
 
-    private Mono<CoverGenerationRequest> validateRequest(CoverGenerationRequest request) {
+    static Mono<CoverGenerationRequest> validateRequest(CoverGenerationRequest request) {
         if (request.getType() == null || !Set.of(TYPE_RANDOM, TYPE_FIRST_POST, TYPE_CUSTOMIZE, TYPE_AI)
             .contains(request.getType())) {
             return Mono.error(new ServerWebInputException("不支持的封面生成类型: " + request.getType()));

@@ -6,11 +6,10 @@ import cc.lik.coverImage.service.CoverImageGenerator;
 import cc.lik.coverImage.service.ImageService;
 import cc.lik.coverImage.service.ImageTransferService;
 import cc.lik.coverImage.service.AiImageGenerationService;
+import cc.lik.coverImage.service.ArticleImages;
 import cc.lik.coverImage.util.ImageUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.buffer.DataBufferFactory;
 import org.springframework.core.io.buffer.DataBufferUtils;
@@ -18,10 +17,8 @@ import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ServerWebInputException;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
-import run.halo.app.content.PostContentService;
 import run.halo.app.core.extension.content.Post;
 import cc.lik.coverImage.service.RandomImageService;
 import cc.lik.coverImage.service.SettingConfigGetter;
@@ -29,16 +26,15 @@ import run.halo.app.infra.ExternalUrlSupplier;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ImageServiceImpl implements ImageService {
-    private final PostContentService postContentService;
+    private final ArticleImages articleImages;
     private final ImageTransferService imageTransferService;
     private final RandomImageService randomImageService;
     private final SettingConfigGetter settings;
@@ -56,59 +52,27 @@ public class ImageServiceImpl implements ImageService {
 
     @Override
     public Mono<String> processFirstPostImage(Post post) {
-        String postName = post.getMetadata().getName();
-        log.info("开始提取文章首图，文章: {}", post.getSpec().getTitle());
-        
-        // 优先获取草稿内容，如果没有再获取已发布内容
-        return postContentService.getHeadContent(postName)
-            .switchIfEmpty(postContentService.getReleaseContent(postName))
-            .doOnNext(contentWrapper -> {
-                log.info("获取到文章内容，类型: {}, 内容长度: {}", 
-                    contentWrapper.getRawType(), 
-                    contentWrapper.getRaw() != null ? contentWrapper.getRaw().length() : 0);
-            })
-            .flatMap(contentWrapper -> {
-                String content = contentWrapper.getRaw();
-                String rawType = contentWrapper.getRawType();
-                
-                if (content == null || content.isEmpty()) {
-                    log.warn("文章内容为空");
-                    return Mono.error(new IllegalStateException("文章内容为空"));
+        return articleImages.list(post.getMetadata().getName()).flatMap(images -> {
+            if (images.isEmpty()) {
+                return Mono.error(new ServerWebInputException("未找到正文图片"));
+            }
+            String imageUrl = images.getFirst();
+            return settings.getImageProcessingConfig().flatMap(config -> {
+                if (!config.isEnabled()) {
+                    return Mono.just(imageUrl);
                 }
-                
-                String firstImgSrc;
-                if ("markdown".equals(rawType)) {
-                    firstImgSrc = extractMarkdownImage(content);
-                    log.info("Markdown 格式，提取到图片: {}", firstImgSrc);
-                } else {
-                    firstImgSrc = extractHtmlImage(content);
-                    log.info("HTML 格式，提取到图片: {}", firstImgSrc);
+                if (imageUrl.startsWith("data:")) {
+                    return uploadCoverImage(imageUrl, post);
                 }
-                
-                if (firstImgSrc == null || firstImgSrc.isEmpty()) {
-                    return Mono.error(new IllegalStateException("未找到文章中的图片"));
+                URI uri = URI.create(imageUrl);
+                var base = externalUrl.getRaw();
+                if (!uri.isAbsolute() && base == null) {
+                    return Mono.error(new ServerWebInputException("请配置 Halo 的外部访问地址以处理站内正文图片"));
                 }
-                String imageUrl = firstImgSrc;
-                return settings.getImageProcessingConfig().flatMap(config -> {
-                    if (!config.isEnabled()) {
-                        return Mono.just(imageUrl);
-                    }
-                    if (imageUrl.startsWith("data:")) {
-                        return uploadCoverImage(imageUrl, post);
-                    }
-                    String absoluteUrl = imageUrl.startsWith("/")
-                        ? java.net.URI.create(externalUrl.getRaw().toString()).resolve(imageUrl).toString() : imageUrl;
-                    return imageTransferService.updateFile(absoluteUrl, post);
-                });
-            })
-            .switchIfEmpty(Mono.error(new IllegalStateException("无法获取文章内容")))
-            .onErrorResume(e -> {
-                log.error("提取文章图片失败: {}", e.getMessage());
-                if (e instanceof ResponseStatusException) {
-                    return Mono.error(e);
-                }
-                return Mono.error(new ServerWebInputException("获取文章内容时出错: " + e.getMessage()));
+                String absoluteUrl = uri.isAbsolute() ? imageUrl : URI.create(base.toString()).resolve(uri).toString();
+                return imageTransferService.updateFile(absoluteUrl, post);
             });
+        });
     }
 
     @Override
@@ -122,30 +86,6 @@ public class ImageServiceImpl implements ImageService {
         }
     }
 
-    private String extractMarkdownImage(String content) {
-        Pattern pattern = Pattern.compile("!\\[(.*?)]\\((.*?)\\)");
-        Matcher matcher = pattern.matcher(content);
-        return matcher.find() ? matcher.group(2) : null;
-    }
-
-    private String extractHtmlImage(String content) {
-        try {
-            Document doc = Jsoup.parse(content);
-            var imgElement = doc.selectFirst("img[src]");
-            
-            if (imgElement == null) {
-                log.warn("HTML 中没有找到 img 标签");
-                return null;
-            }
-            
-            String src = imgElement.attr("src");
-            log.info("提取到图片: {}", src);
-            return src;
-        } catch (Exception e) {
-            log.warn("解析HTML图片失败: {}", e.getMessage());
-            return null;
-        }
-    }
     @Override
     public Mono<String> uploadCoverImage(String imageContent, Post post) {
         if (imageContent == null || imageContent.isEmpty()) {

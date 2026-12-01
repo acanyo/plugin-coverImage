@@ -7,35 +7,6 @@ spec:
     - group: basic
       label: 基本设置
       formSchema:
-        - $el: a
-          attrs:
-            href: "https://docs.lik.cc/plugins/cover-image/"
-            class: "py-4 block"
-            target: "_blank"
-            style:
-              color: "#1890ff"
-              fontSize: "0.875em"
-              display: "flex"
-              align-items: "center"
-          children:
-            - $el: span
-              children: "查看 封面图 帮助文档"
-            - $el: img
-              attrs:
-                src: "/plugins/coverImage/assets/static/img/link.svg"
-                width: "14px"
-                height: "14px"
-                style:
-                  margin-left: "4px"
-        - $el: span
-          children: "加入交流群"
-        - $el: img
-          attrs:
-            src: "https://www.lik.cc/upload/iShot_2025-03-03_16.03.00.png"
-            width: "100px"
-            height: "120px"
-            style:
-              margin-left: "80px"
         - $formkit: select
           name: fileGroup
           key: fileGroup
@@ -68,6 +39,27 @@ spec:
             itemsField: items
             labelField: spec.displayName
             valueField: metadata.name
+        - $el: div
+          attrs:
+            class: "cover-ui cover-settings-help"
+          children:
+            - $el: a
+              attrs:
+                href: "https://docs.lik.cc/plugins/cover-image/"
+                target: "_blank"
+                rel: "noopener noreferrer"
+              children: "帮助文档"
+            - $el: details
+              children:
+                - $el: summary
+                  children: "加入交流群"
+                - $el: img
+                  attrs:
+                    src: "https://www.lik.cc/upload/iShot_2025-03-03_16.03.00.png"
+                    alt: "封面图交流群二维码"
+                    width: "100"
+                    height: "120"
+                    loading: "lazy"
     - group: imageProcessing
       label: 图片压缩与 WebP
       formSchema:
@@ -166,4 +158,45 @@ spec:
           label: 默认提示词
           value: "请为这篇博客文章创作一张适合作为文章封面的横版图片。创作要求：准确提炼文章主题，突出核心概念；构图简洁、主体明确，适合 16:9 横版展示；使用高级、统一的视觉风格，保证主体清晰、层次分明；不要生成任何文字、字母、Logo、水印或边框；避免杂乱背景、低清晰度、畸形物体和重复元素。文章标题：{title}。文章内容摘要：{content}"
           help: "生成页可临时覆盖此提示词；支持 {title} 和 {content} 占位符"
+    - group: categoryCover
+      label: 分类封面规则
+      formSchema:
+        - $formkit: array
+          name: rules
+          label: 分类规则
+          value: []
+          help: "发布和批量补齐时仅处理没有封面的文章。按列表顺序使用第一条匹配规则，未匹配时使用文章的封面来源。"
+          itemLabels:
+            - type: text
+              label: $value.category
+          children:
+            - $formkit: categorySelect
+              name: category
+              label: 文章分类
+              validation: required
+            - $formkit: select
+              name: source
+              label: 首选来源
+              value: firstPostImg
+              options:
+                - label: 正文首图
+                  value: firstPostImg
+                - label: 标题模板
+                  value: titleTemplate
+            - $formkit: select
+              name: template
+              label: 标题模板版式
+              help: "选择标题模板作为来源时生效。"
+              value: headline
+              options:
+                - label: 左对齐标题
+                  value: headline
+                - label: 居中标题
+                  value: centered
+            - $formkit: attachment
+              name: fallback
+              label: 分类默认封面
+              help: "首选来源没有图片或生成失败时使用。"
+              accepts:
+                - image/*
           rows: 6

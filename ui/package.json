@@ -17,6 +17,7 @@
     "@halo-dev/components": "^2.27.0",
     "@halo-dev/richtext-editor": "^2.27.0",
     "@halo-dev/ui-shared": "^2.27.0",
+    "@tanstack/vue-query": "4.41.0",
     "@tiptap/core": "^3.32.0",
     "axios": "^1.20.0",
     "canvas-confetti": "^1.9.3",

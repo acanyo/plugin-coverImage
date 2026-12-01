@@ -1,5 +1,6 @@
 package cc.lik.coverImage.service;
 
+import java.util.List;
 import lombok.Data;
 import reactor.core.publisher.Mono;
 
@@ -11,6 +12,8 @@ public interface SettingConfigGetter {
     Mono<ImageProcessingConfig> getImageProcessingConfig();
 
     Mono<RandomImageConfig> getRandomImageConfig();
+
+    Mono<CategoryCoverConfig> getCategoryCoverConfig();
 
     @Data
     class BasicConfig {
@@ -41,6 +44,20 @@ public interface SettingConfigGetter {
         private String apiUrl;
         private String responseType = "auto";
         private String jsonPath;
+    }
+
+    @Data
+    class CategoryCoverConfig {
+        public static final String GROUP = "categoryCover";
+        private List<CategoryCoverRule> rules = List.of();
+    }
+
+    @Data
+    class CategoryCoverRule {
+        private String category;
+        private String source = "firstPostImg";
+        private String template = "headline";
+        private String fallback;
     }
 
 }

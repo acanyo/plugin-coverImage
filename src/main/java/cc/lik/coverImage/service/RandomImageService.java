@@ -4,11 +4,9 @@ import cc.lik.coverImage.image.RandomImageResponseParser;
 import cc.lik.coverImage.image.RandomImageSourceResolver;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import run.halo.app.core.extension.content.Post;
 
@@ -23,6 +21,13 @@ public class RandomImageService {
     private final ImageTransferService transfer;
 
     public Mono<String> generate(Post post, String requestedSource) {
+        return resolve(requestedSource).flatMap(result -> switch (result) {
+            case RandomImageResponseParser.Result.Link link -> transfer.updateFile(link.uri().toString(), post);
+            case RandomImageResponseParser.Result.File file -> transfer.updateFile(file.image(), post);
+        });
+    }
+
+    Mono<RandomImageResponseParser.Result> resolve(String requestedSource) {
         return settings.getRandomImageConfig().flatMap(config -> {
             String source = requestedSource == null || requestedSource.isBlank()
                 ? config.getDefaultSource() : requestedSource;
@@ -40,13 +45,7 @@ public class RandomImageService {
             }
             boolean custom = source.equals("custom");
             String path = custom ? config.getJsonPath() : source.equals("views") ? "data.image" : "data.link";
-            return resolver.resolve(url, custom ? config.getResponseType() : "json", path)
-                .flatMap(result -> switch (result) {
-                    case RandomImageResponseParser.Result.Link link -> transfer.updateFile(link.uri().toString(), post);
-                    case RandomImageResponseParser.Result.File file -> transfer.updateFile(
-                        Flux.defer(() -> Flux.just(DefaultDataBufferFactory.sharedInstance.wrap(file.image().bytes()))),
-                        post, file.image().filename(), file.image().mediaType());
-                });
+            return resolver.resolve(url, custom ? config.getResponseType() : "json", path);
         });
     }
 }

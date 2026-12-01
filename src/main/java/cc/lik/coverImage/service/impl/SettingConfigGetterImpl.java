@@ -34,4 +34,10 @@ public class SettingConfigGetterImpl implements SettingConfigGetter {
         return settingFetcher.fetch(RandomImageConfig.GROUP, RandomImageConfig.class)
             .defaultIfEmpty(new RandomImageConfig());
     }
+
+    @Override
+    public Mono<CategoryCoverConfig> getCategoryCoverConfig() {
+        return settingFetcher.fetch(CategoryCoverConfig.GROUP, CategoryCoverConfig.class)
+            .defaultIfEmpty(new CategoryCoverConfig());
+    }
 }

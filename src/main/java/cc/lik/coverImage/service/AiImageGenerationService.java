@@ -1,12 +1,16 @@
 package cc.lik.coverImage.service;
 
 import reactor.core.publisher.Mono;
+import run.halo.aifoundation.media.GeneratedFile;
 import run.halo.app.core.extension.content.Post;
 
 /**
  * 通过 Halo AI 基座生成并保存文章封面图。
  */
 public interface AiImageGenerationService {
+
+    Mono<GeneratedFile> generateCandidate(Post post, String modelName, String size, String style,
+        String promptTemplate, boolean backgroundOnly);
 
     /**
      * @param post 文章对象

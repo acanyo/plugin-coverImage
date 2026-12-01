@@ -1,669 +1,1135 @@
+<script setup lang="ts">
+import {
+  computed,
+  getCurrentInstance,
+  nextTick,
+  onBeforeUnmount,
+  reactive,
+  ref,
+  shallowRef,
+} from 'vue'
+import type { Editor } from '@tiptap/core'
+import { VButton, VAlert, Toast, VLoading, VModal } from '@halo-dev/components'
+import { consoleApiClient, coreApiClient } from '@halo-dev/api-client'
+import IconPicAi from '~icons/mingcute/pic-ai-line'
+import IconSparkles from '~icons/lucide/sparkles'
+import IconPaintbrush from '~icons/lucide/paintbrush'
+import IconShuffle from '~icons/lucide/shuffle'
+import IconImages from '~icons/lucide/images'
+import IconImageOff from '~icons/lucide/image-off'
+import IconArrowRight from '~icons/lucide/arrow-right'
+import IconArrowLeft from '~icons/lucide/arrow-left'
+import IconChevronDown from '~icons/lucide/chevron-down'
+import IconCheck from '~icons/lucide/check'
+import IconCrop from '~icons/lucide/crop'
+import IconDownload from '~icons/lucide/download'
+import IconX from '~icons/lucide/x'
+import CustomCoverGenerator from './CustomCoverGenerator.vue'
+import CoverPreview from './CoverPreview.vue'
+import CoverStage from './CoverStage.vue'
+import PromptOptimizer from './PromptOptimizer.vue'
+import { useAiImageOptions } from '../composables/useAiImageOptions'
+import {
+  applyCover,
+  coverError,
+  coverManagePermission,
+  generatePreview,
+  previewArticleImage,
+  type CoverCandidate,
+} from '../api/cover'
+import type { CoverComposition } from '../utils/coverCanvas'
+
+const props = defineProps<{ editor: Editor; isActive?: boolean; disabled?: boolean }>()
+
+// The default editor owns the cover model and emits changes to the post form.
+function findCoverEditor() {
+  let parent = getCurrentInstance()?.proxy?.$parent
+  while (parent) {
+    if ('cover' in parent.$props && 'title' in parent.$props && 'raw' in parent.$props) {
+      return parent
+    }
+    parent = parent.$parent
+  }
+}
+
+const coverEditor = findCoverEditor()
+
+const tabs = [
+  { label: 'AI 生成', id: 'aiGenerated', icon: IconSparkles },
+  { label: '正文图片', id: 'articleImage', icon: IconImages },
+  { label: '自定义', id: 'customCover', icon: IconPaintbrush },
+  { label: '随机图', id: 'randomImg', icon: IconShuffle },
+] as const
+type Source = (typeof tabs)[number]['id']
+
+const showSources = ref(false)
+const showDesigner = ref(false)
+const showPreview = ref(false)
+const designerActive = ref(false)
+const previewFromDesigner = ref(false)
+const tab = ref<Source>('aiGenerated')
+const state = ref<'idle' | 'generating' | 'success' | 'failed'>('idle')
+const postName = ref('')
+const candidate = shallowRef<CoverCandidate>()
+const composition = shallowRef<CoverComposition>()
+const lastBackground = shallowRef<{ candidate: CoverCandidate; composition: CoverComposition }>()
+const appliedUrl = ref('')
+const error = ref('')
+const applyError = ref('')
+const applying = ref(false)
+const elapsed = ref(0)
+const articleImages = ref<{ source: string; alt: string }[]>([])
+const trigger = ref<HTMLButtonElement>()
+const previewEditor = ref<InstanceType<typeof CoverPreview>>()
+const customEditor = ref<InstanceType<typeof CustomCoverGenerator>>()
+const dialogVisible = computed(() => showSources.value || showDesigner.value || showPreview.value)
+const dialogTitle = computed(() =>
+  showPreview.value ? '封面预览' : showDesigner.value ? '自定义封面编辑器' : '封面生成工具',
+)
+const postTitle = computed(
+  () => (coverEditor?.$props as { title?: string } | undefined)?.title?.trim() || '',
+)
+const currentCover = computed(
+  () => appliedUrl.value || (coverEditor?.$props as { cover?: string } | undefined)?.cover || '',
+)
+let timer: number | undefined
+let disposed = false
+let lastPreview: (() => Promise<CoverCandidate>) | undefined
+let defaultsLoaded = false
+
+const aiModel = ref<string>()
+const aiSize = ref('2560x1440')
+const aiStyle = ref('默认')
+const backgroundOnly = ref(false)
+const defaultPrompt =
+  '请为这篇博客文章创作一张适合作为文章封面的横版图片。\n' +
+  '创作要求：准确提炼文章主题，突出核心概念；构图简洁、主体明确，适合 16:9 横版展示；\n' +
+  '使用高级、统一的视觉风格，保证主体清晰、层次分明；不要生成任何文字、字母、Logo、水印或边框；\n' +
+  '避免杂乱背景、低清晰度、畸形物体和重复元素。\n文章标题：{title}\n文章内容摘要：{content}'
+const aiPrompt = ref(defaultPrompt)
+const promptOptimizing = ref(false)
+const {
+  options: sizeOptions,
+  loading: modelLoading,
+  hasDeclaredSizes,
+} = useAiImageOptions(aiModel, aiSize)
+const compactSizes = computed(() =>
+  sizeOptions.value.map(({ value }) => ({ label: value.replace('x', ' × '), value })),
+)
+const imageCapabilities = { imageGeneration: { textToImage: true } }
+const styles = [
+  '默认',
+  '写实摄影',
+  '二次元/动漫',
+  '3D渲染',
+  '赛博朋克',
+  '水墨画',
+  '油画',
+  '扁平插画',
+  '极简主义',
+].map((value) => ({ label: value, value }))
+const sources = [
+  { label: '栗次元随机图', value: 'alcy', description: '从栗次元图库获取' },
+  { label: '风景', value: 'views', description: '获取一张随机风景图' },
+  { label: '自定义接口', value: 'custom', description: '使用插件设置里的图片接口' },
+]
+const randomType = ref('alcy')
+const busy = computed(() => state.value === 'generating' || applying.value)
+
+function currentPostName() {
+  return (
+    new URLSearchParams(location.search).get('name') ||
+    location.pathname.match(/\/posts\/([^/]+)\/edit/)?.[1]
+  )
+}
+
+function openWorkspace() {
+  const name = currentPostName()
+  if (!name) {
+    Toast.warning('请先保存文章，再打开封面生成工具')
+    return
+  }
+  if (postName.value !== name) {
+    lastBackground.value = undefined
+    appliedUrl.value = ''
+    candidate.value = undefined
+    tab.value = 'aiGenerated'
+    state.value = 'idle'
+  }
+  postName.value = name
+  refreshArticleImages()
+  void loadDefaults()
+  if (candidate.value && composition.value) {
+    showPreview.value = true
+  } else if (tab.value === 'customCover' && state.value === 'idle') {
+    openDesigner()
+  } else {
+    showSources.value = true
+  }
+}
+
+function refreshArticleImages() {
+  const markup = new DOMParser().parseFromString(props.editor.getHTML(), 'text/html')
+  const images = new Map<string, { source: string; alt: string }>()
+  for (const element of markup.querySelectorAll('img[src]')) {
+    const source = element.getAttribute('src')?.trim()
+    if (!source || images.has(source)) continue
+    try {
+      const url = new URL(source, document.baseURI)
+      if (!['http:', 'https:', 'blob:'].includes(url.protocol) && !/^data:image\//i.test(source))
+        continue
+      images.set(source, { source, alt: element.getAttribute('alt') || '' })
+    } catch {
+      // 仅展示具有有效图片地址的正文节点。
+    }
+  }
+  articleImages.value = [...images.values()]
+}
+
+async function loadDefaults() {
+  if (defaultsLoaded) return
+  defaultsLoaded = true
+  try {
+    const { data } = await consoleApiClient.plugin.plugin.fetchPluginJsonConfig({
+      name: 'coverImage',
+    })
+    const config = data as { ai?: { promptTemplate?: string }; random?: { defaultSource?: string } }
+    const source = config.random?.defaultSource
+    if (
+      source &&
+      randomType.value === 'alcy' &&
+      sources.some((option) => option.value === source)
+    ) {
+      randomType.value = source
+    }
+    if (config.ai?.promptTemplate?.trim() && aiPrompt.value === defaultPrompt) {
+      aiPrompt.value = config.ai.promptTemplate
+    }
+  } catch {
+    // 生成入口可在无法读取插件设置时使用内置默认值。
+  }
+}
+
+async function articleText() {
+  const title = postTitle.value
+  try {
+    const { data: post } = await coreApiClient.content.post.getPost({ name: postName.value })
+    return {
+      title: title || post.spec.title,
+      excerpt:
+        post.spec.excerpt?.raw || post.status?.excerpt || props.editor.getText().slice(0, 170),
+    }
+  } catch {
+    return { title: title || '', excerpt: props.editor.getText().slice(0, 170) }
+  }
+}
+
+function stopTimer() {
+  if (timer !== undefined) {
+    window.clearInterval(timer)
+    timer = undefined
+  }
+}
+
+function openPreview(image: CoverCandidate, draft?: CoverComposition) {
+  previewFromDesigner.value = showDesigner.value
+  candidate.value = image
+  composition.value =
+    draft ??
+    reactive<CoverComposition>({
+      format: image.textLayout ? 'share' : 'original',
+      cropX: 50,
+      cropY: 50,
+      compose: Boolean(image.textLayout),
+      title: image.title?.slice(0, 160) || '',
+      excerpt: image.excerpt?.slice(0, 170) || '',
+      series: '',
+      layout: 'headline',
+    })
+  if (image.textLayout) lastBackground.value = { candidate: image, composition: composition.value }
+  applyError.value = ''
+  state.value = 'idle'
+  const visible = dialogVisible.value
+  showSources.value = false
+  showDesigner.value = false
+  showPreview.value = visible
+}
+
+function resumeBackground() {
+  if (lastBackground.value) {
+    openPreview(lastBackground.value.candidate, lastBackground.value.composition)
+  }
+}
+
+async function runPreview(load: () => Promise<CoverCandidate>) {
+  if (busy.value) return
+  const name = postName.value
+  lastPreview = load
+  state.value = 'generating'
+  elapsed.value = 0
+  const interval = window.setInterval(() => {
+    elapsed.value++
+  }, 1000)
+  timer = interval
+  try {
+    const image = await load()
+    if (!disposed && currentPostName() === name) openPreview(image)
+  } catch (failure) {
+    const message = await coverError(failure, '无法生成预览，请重试')
+    if (!disposed && currentPostName() === name) {
+      error.value = message
+      state.value = 'failed'
+    }
+  } finally {
+    window.clearInterval(interval)
+    if (timer === interval) timer = undefined
+  }
+}
+
+function generate() {
+  if (tab.value === 'randomImg') {
+    void runPreview(() =>
+      generatePreview(postName.value, { type: 'randomImg', randomType: randomType.value }),
+    )
+    return
+  }
+  const withText = backgroundOnly.value
+  void runPreview(async () => {
+    const imageRequest = generatePreview(postName.value, {
+      type: 'aiGenerated',
+      model: aiModel.value,
+      size: aiSize.value,
+      style: aiStyle.value,
+      prompt: aiPrompt.value,
+      backgroundOnly: withText,
+    })
+    if (!withText) return imageRequest
+    const [image, text] = await Promise.all([imageRequest, articleText()])
+    return { ...image, ...text, textLayout: true }
+  })
+}
+
+function selectArticleImage(source: string) {
+  void runPreview(() => previewArticleImage(postName.value, source))
+}
+
+function openDesigner() {
+  showSources.value = false
+  designerActive.value = true
+  showDesigner.value = true
+}
+
+function selectSource(source: Source) {
+  if (busy.value) return
+  tab.value = source
+  if (source === 'customCover') openDesigner()
+}
+
+function previewDesign(image: Blob) {
+  if (showDesigner.value) openPreview({ image })
+}
+
+function closeDialog() {
+  if (applying.value) return
+  showSources.value = false
+  showPreview.value = false
+  showDesigner.value = false
+  designerActive.value = false
+  candidate.value = undefined
+  void nextTick(() => trigger.value?.focus())
+}
+
+function backToSources() {
+  if (applying.value) return
+  showPreview.value = false
+  candidate.value = undefined
+  if (previewFromDesigner.value) {
+    showDesigner.value = true
+  } else {
+    showSources.value = true
+  }
+}
+
+function returnFromDesigner() {
+  tab.value = 'aiGenerated'
+  showDesigner.value = false
+  showSources.value = true
+}
+
+function keepDialogDuringApply(event: KeyboardEvent) {
+  if (applying.value) event.stopImmediatePropagation()
+}
+
+async function confirmCover(image: Blob, source?: string) {
+  if (applying.value || !candidate.value) return
+  if (currentPostName() !== postName.value) {
+    closeDialog()
+    Toast.warning('文章已切换，请重新打开封面生成工具')
+    return
+  }
+  const name = postName.value
+  applying.value = true
+  applyError.value = ''
+  try {
+    const url = await applyCover(name, image, source, candidate.value.articleImage)
+    state.value = 'success'
+    showPreview.value = false
+    designerActive.value = false
+    candidate.value = undefined
+    if (disposed || currentPostName() !== name) return
+    appliedUrl.value = url
+    coverEditor?.$emit('update:cover', url)
+    showSources.value = true
+    Toast.success('已应用封面')
+  } catch (failure) {
+    applyError.value = await coverError(failure, '无法应用封面，请重试')
+  } finally {
+    applying.value = false
+  }
+}
+
+function insertToEditor() {
+  if (!appliedUrl.value || postName.value !== currentPostName()) return
+  const inserted = props.editor
+    .chain()
+    .focus()
+    .insertContent({
+      type: 'image',
+      attrs: { src: appliedUrl.value, alt: '封面图' },
+    })
+    .run()
+  if (!inserted) {
+    Toast.warning('无法插入正文')
+    return
+  }
+  Toast.success('已插入正文')
+  state.value = 'idle'
+  showSources.value = false
+}
+
+onBeforeUnmount(() => {
+  disposed = true
+  stopTimer()
+})
+</script>
+
 <template>
-  <div class="cover-generator-toolbar-item">
-    <VDropdown
-      v-model:shown="dropdownVisible"
+  <div v-permission="[coverManagePermission]" class="cover-toolbar">
+    <button
+      ref="trigger"
+      v-tooltip="'封面生成工具'"
+      type="button"
+      aria-label="封面生成工具"
+      aria-haspopup="dialog"
+      :aria-expanded="dialogVisible"
+      :class="{ active: isActive || dialogVisible }"
       :disabled="disabled"
-      :triggers="['click']"
-      :auto-hide="false"
-      popper-class="cover-generator-popper"
-      @update:shown="handleOpenDropdown"
+      class="cover-toolbar-button"
+      @click="openWorkspace"
     >
-      <button
-        v-tooltip="'AI 封面生成'"
-        aria-label="封面生成工具"
-        class="toolbar-btn"
-        :class="{ active: isActive || dropdownVisible }"
-        :disabled="disabled"
-      >
-        <IconPicAi class="h-4 w-4" />
-      </button>
-
-      <template #popper>
-        <div class="cover-generator-dropdown" @click.stop>
-          <!-- 使用说明 -->
-          <div class="p-3">
-            <VAlert
-              type="info"
-              title="封面生成工具"
-              description="选择一种方式为当前文章生成封面图，生成成功后将自动设置为文章封面。"
-              :closable="false"
-              class="text-xs"
-            />
-          </div>
-
-          <!-- 标签页导航 -->
-          <div class="p-3">
-            <VTabbar
-              v-model:activeId="currentTab"
-              :items="tabItems"
-              type="default"
-            />
-          </div>
-
-          <!-- 内容区域 -->
-          <div class="p-3 content-area">
-            
-            <!-- 状态展示 (生成中/成功/失败) -->
-            <div v-if="status !== 'idle'" class="status-container">
-              <div v-if="status === 'generating'" class="flex flex-col items-center justify-center py-8">
-                <VLoading />
-                <p class="mt-4 text-sm text-gray-500">{{ message }}</p>
-                <p class="text-xs text-gray-400 mt-1">已用时 {{ elapsedTime }} 秒</p>
-              </div>
-
-              <div v-else-if="status === 'success'" class="flex flex-col items-center justify-center py-4">
-                <div class="text-green-500 mb-2 flex items-center gap-2">
-                  <IconCheckCircle class="h-5 w-5" />
-                  <span class="font-medium">生成成功</span>
-                </div>
-                <div class="preview-image mb-4">
-                  <img :src="imageUrl" alt="生成的封面图" />
-                </div>
-                <p class="text-xs text-green-600 mb-3">封面图已自动设置到当前文章</p>
-                <div class="flex gap-2">
-                  <VButton size="sm" @click="insertToEditor">
-                    <template #icon>
-                      <IconImage class="h-4 w-4" />
-                    </template>
-                    插入正文
-                  </VButton>
-                  <VButton size="sm" type="secondary" @click="resetStatus">返回</VButton>
-                </div>
-              </div>
-
-              <div v-else-if="status === 'failed'" class="flex flex-col items-center justify-center py-8">
-                <div class="text-red-500 mb-2 flex items-center gap-2">
-                  <IconAlertCircle class="h-5 w-5" />
-                  <span class="font-medium">生成失败</span>
-                </div>
-                <p class="text-sm text-gray-500 mb-4">{{ message }}</p>
-                <VButton size="sm" type="primary" @click="handleGenerate">重试</VButton>
-                <VButton size="sm" type="secondary" class="mt-2" @click="resetStatus">返回</VButton>
-              </div>
-            </div>
-
-            <!-- 配置表单 (Idle 状态) -->
-            <div v-else class="config-container">
-              
-              <!-- AI 生成 -->
-              <div v-if="currentTab === 'aiGenerated'" class="tab-pane">
-                <div class="info-box">
-                  <IconSparkles class="h-5 w-5 text-purple-500 mb-2" />
-                  <h4 class="font-medium text-gray-900">AI 智能生成</h4>
-                  <p class="text-xs text-gray-500 mt-1">选择 AI 基座中的图像模型，根据文章内容生成封面图。</p>
-                </div>
-
-                <FormKit
-                  v-model="aiModelName"
-                  type="aiModelSelector"
-                  name="cover-ai-model"
-                  label="图片生成模型"
-                  model-type="image-generation"
-                  :available="true"
-                  :clearable="true"
-                  :required-capabilities="requiredImageCapabilities"
-                  placeholder="请选择图像生成模型（留空使用默认模型）"
-                  help="模型由 Halo AI 基座提供，选择结果只对本次生成生效。"
-                />
-                
-                <FormKit
-                  v-model="aiSize"
-                  type="select"
-                  name="cover-ai-size"
-                  label="图片尺寸 / 比例"
-                  :options="effectiveSizeOptions"
-                  :disabled="modelLoading"
-                  :help="modelLoading ? '正在读取模型支持的尺寸…' : hasDeclaredSizes
-                    ? '已按当前模型能力筛选选项。' : '模型未声明尺寸，使用通用选项。'"
-                />
-
-                <FormKit
-                  v-model="aiStyle"
-                  type="select"
-                  name="cover-ai-style"
-                  label="图片风格"
-                  :options="styleOptions"
-                />
-
-                <FormKit
-                  v-model="aiPrompt"
-                  type="textarea"
-                  name="cover-ai-prompt"
-                  label="提示词"
-                  rows="7"
-                  maxlength="8000"
-                  :disabled="promptOptimizing"
-                  help="支持 {title} 和 {content} 占位符；只对本次生成生效。"
-                />
-                <PromptOptimizer
-                  v-model="aiPrompt"
-                  :post-name="postName"
-                  :image-style="aiStyle"
-                  :image-size="aiSize"
-                  @update:loading="promptOptimizing = $event"
-                />
-              </div>
-
-              <!-- 自定义封面 -->
-              <div v-else-if="currentTab === 'customCover'" class="tab-pane">
-                <div class="info-box">
-                  <IconPaintbrush class="h-5 w-5 text-pink-500 mb-2" />
-                  <h4 class="font-medium text-gray-900">自定义封面</h4>
-                  <p class="text-xs text-gray-500 mt-1">使用可视化编辑器自定义标题、图标、渐变背景和版式。</p>
-                </div>
-                <div class="mt-4 flex justify-center">
-                  <VButton type="primary" @click="openCustomCoverModal">
-                    <template #icon>
-                      <IconPaintbrush />
-                    </template>
-                    打开封面编辑器
-                  </VButton>
-                </div>
-              </div>
-
-              <!-- 随机图 -->
-              <div v-else-if="currentTab === 'randomImg'" class="tab-pane">
-                <div class="info-box">
-                  <IconImage class="h-5 w-5 text-blue-500 mb-2" />
-                  <h4 class="font-medium text-gray-900">随机图片</h4>
-                  <p class="text-xs text-gray-500 mt-1">选择图库源后获取一张高质量图片。</p>
-                </div>
-                <div class="mb-4 text-left">
-                  <FormKit
-                    v-model="randomType"
-                    type="select"
-                    name="random-type"
-                    label="随机图类型"
-                    :options="randomTypeOptions"
-                    help="选择本次生成使用的随机图片来源。"
-                  />
-                </div>
-                <p v-if="randomType === 'custom'" class="text-xs text-gray-500">
-                  使用插件「随机图设置」中保存的自定义接口；支持直接图片、图片地址和 JSON。
-                </p>
-              </div>
-
-              <!-- 文章首图 -->
-              <div v-else-if="currentTab === 'firstPostImg'" class="tab-pane">
-                <div class="info-box">
-                  <IconCamera class="h-5 w-5 text-green-500 mb-2" />
-                  <h4 class="font-medium text-gray-900">文章首图</h4>
-                  <p class="text-xs text-gray-500 mt-1">提取文章内容中的第一张图片作为封面。</p>
-                  <p class="text-xs text-orange-400 mt-2">注意：如果文章中没有图片，将无法生成。</p>
-                </div>
-              </div>
-              
-              <!-- 底部操作栏 -->
-              <div v-if="currentTab !== 'customCover'" class="mt-4 flex justify-end pt-4 border-t border-gray-100">
-                <VButton 
-                  type="primary" 
-                  size="sm"
-                  :disabled="currentTab === 'aiGenerated' && (modelLoading || promptOptimizing)"
-                  @click="handleGenerate"
-                >
-                  <template #icon>
-                    <IconWand2 v-if="currentTab === 'aiGenerated'" />
-                    <IconRefresh v-else />
-                  </template>
-                  {{ generateButtonText }}
-                </VButton>
-              </div>
-
-            </div>
-          </div>
-        </div>
-      </template>
-    </VDropdown>
+      <IconPicAi aria-hidden="true" />
+    </button>
 
     <VModal
-      v-model:visible="customCoverModalVisible"
-      title="自定义封面编辑器"
-      :width="960"
-      :layer-closable="false"
+      :visible="dialogVisible"
+      :width="1320"
+      height="min(800px, calc(100dvh - 3rem))"
+      :aria-label="dialogTitle"
+      :body-class="['cover-workspace-body']"
+      :mount-to-body="true"
+      class="cover-ui cover-workspace-modal"
+      @keyup.esc.capture="keepDialogDuringApply"
+      @update:visible="!$event && closeDialog()"
     >
-      <CustomCoverGenerator @confirm="handleCustomCoverConfirm" />
+      <template #header>
+        <div class="cover-workspace-heading">
+          <span class="cover-glyph">
+            <IconCrop v-if="showPreview" aria-hidden="true" />
+            <IconPaintbrush v-else-if="showDesigner" aria-hidden="true" />
+            <IconPicAi v-else aria-hidden="true" />
+          </span>
+          <div class="cover-workspace-title">
+            <h2>{{ dialogTitle }}</h2>
+            <p v-if="postTitle" :title="postTitle">{{ postTitle }}</p>
+          </div>
+          <div class="cover-workspace-actions">
+            <template v-if="showPreview">
+              <VButton
+                class="cover-secondary"
+                :disabled="applying || previewEditor?.exporting"
+                @click="backToSources"
+              >
+                <template #icon><IconArrowLeft aria-hidden="true" /></template>
+                {{ previewFromDesigner ? '返回设计' : '返回来源' }}
+              </VButton>
+              <VButton
+                class="cover-primary"
+                type="primary"
+                :disabled="!previewEditor?.ready"
+                :loading="applying || previewEditor?.exporting"
+                @click="previewEditor?.apply()"
+              >
+                <template #icon><IconCheck aria-hidden="true" /></template>
+                应用封面
+              </VButton>
+            </template>
+            <template v-else-if="showDesigner">
+              <VButton
+                class="cover-secondary"
+                :disabled="customEditor?.exportingPreview"
+                :ghost="true"
+                @click="returnFromDesigner"
+              >
+                <template #icon><IconArrowLeft aria-hidden="true" /></template>
+                返回来源
+              </VButton>
+              <VButton
+                class="cover-secondary cover-download-action"
+                aria-label="下载图片"
+                @click="customEditor?.downloadImage()"
+              >
+                <template #icon><IconDownload aria-hidden="true" /></template>
+                <span>下载图片</span>
+              </VButton>
+              <VButton
+                class="cover-primary"
+                type="primary"
+                :loading="customEditor?.exportingPreview"
+                @click="customEditor?.handleConfirm()"
+              >
+                预览封面
+                <IconArrowRight class="cover-next" aria-hidden="true" />
+              </VButton>
+            </template>
+            <template v-else-if="state === 'failed'">
+              <VButton class="cover-secondary" @click="state = 'idle'">返回来源</VButton>
+              <VButton
+                v-if="lastPreview"
+                class="cover-primary"
+                type="primary"
+                @click="runPreview(lastPreview)"
+              >
+                重试
+              </VButton>
+            </template>
+            <template v-else-if="state === 'success'">
+              <VButton class="cover-secondary" @click="state = 'idle'">返回来源</VButton>
+              <VButton class="cover-primary" type="primary" @click="insertToEditor">
+                插入正文
+              </VButton>
+            </template>
+            <template v-else-if="state === 'idle'">
+              <VButton
+                v-if="tab === 'aiGenerated' && lastBackground"
+                class="cover-secondary"
+                @click="resumeBackground"
+              >
+                继续排版底图
+              </VButton>
+              <VButton
+                v-if="tab === 'aiGenerated'"
+                class="cover-primary"
+                type="primary"
+                :disabled="modelLoading || promptOptimizing"
+                @click="generate"
+              >
+                {{ backgroundOnly ? '生成底图' : '生成预览' }}
+                <IconArrowRight class="cover-next" aria-hidden="true" />
+              </VButton>
+              <VButton
+                v-if="tab === 'randomImg'"
+                class="cover-primary"
+                type="primary"
+                @click="generate"
+              >
+                获取随机图
+                <IconArrowRight class="cover-next" aria-hidden="true" />
+              </VButton>
+            </template>
+          </div>
+          <button
+            type="button"
+            class="cover-close-button"
+            aria-label="关闭封面工具"
+            :disabled="applying"
+            @click="closeDialog"
+          >
+            <IconX aria-hidden="true" />
+          </button>
+        </div>
+      </template>
+
+      <div class="cover-workspace-content">
+        <CustomCoverGenerator
+          v-if="designerActive"
+          v-show="showDesigner"
+          ref="customEditor"
+          @confirm="previewDesign"
+        />
+        <CoverPreview
+          v-if="showPreview && candidate && composition"
+          ref="previewEditor"
+          v-model:composition="composition"
+          :candidate="candidate"
+          :applying="applying"
+          :error="applyError"
+          @apply="confirmCover"
+        />
+        <template v-if="showSources">
+          <div v-if="state === 'generating'" class="cover-source-feedback" role="status">
+            <VLoading />
+            <h3>正在准备封面预览</h3>
+            <p class="cover-dimensions">已用时 {{ elapsed }} 秒</p>
+          </div>
+          <div v-else-if="state === 'failed'" class="cover-source-feedback">
+            <VAlert type="error" title="预览生成失败" :description="error" :closable="false" />
+          </div>
+          <CoverStage
+            v-else-if="state === 'success'"
+            class="cover-applied-stage"
+            label="已应用到文章封面"
+            landmark-label="已应用到文章封面"
+          >
+            <img :src="appliedUrl" alt="已应用的封面" />
+          </CoverStage>
+
+          <div v-else class="cover-studio cover-sources">
+            <div class="cover-source-sidebar">
+              <nav class="cover-tool-rail" aria-label="封面来源">
+                <button
+                  v-for="item in tabs"
+                  :key="item.id"
+                  type="button"
+                  :aria-pressed="tab === item.id"
+                  @click="selectSource(item.id)"
+                >
+                  <component :is="item.icon" aria-hidden="true" />
+                  {{ item.label }}
+                </button>
+              </nav>
+
+              <div class="cover-studio-panel cover-source-content">
+                <div v-if="tab === 'aiGenerated'" class="cover-source-fields">
+                  <h3>AI 生成</h3>
+                  <div class="cover-model-field">
+                    <FormKit
+                      v-model="aiModel"
+                      type="aiModelSelector"
+                      name="cover-ai-model"
+                      label="图片模型"
+                      model-type="image-generation"
+                      :available="true"
+                      :clearable="true"
+                      :required-capabilities="imageCapabilities"
+                      placeholder="使用默认模型"
+                    />
+                  </div>
+                  <div class="cover-ai-options">
+                    <FormKit
+                      v-model="aiSize"
+                      type="select"
+                      name="cover-ai-size"
+                      label="尺寸 / 比例"
+                      :options="compactSizes"
+                      :disabled="modelLoading"
+                      :help="
+                        modelLoading
+                          ? '正在读取模型尺寸'
+                          : hasDeclaredSizes
+                            ? undefined
+                            : '当前显示通用尺寸'
+                      "
+                    />
+                    <FormKit
+                      v-model="aiStyle"
+                      type="select"
+                      name="cover-ai-style"
+                      label="图片风格"
+                      :options="styles"
+                    />
+                  </div>
+                  <FormKit
+                    v-model="aiPrompt"
+                    type="textarea"
+                    name="cover-ai-prompt"
+                    label="提示词"
+                    rows="5"
+                    maxlength="8000"
+                    :disabled="promptOptimizing"
+                    help="可用 {title} 引用标题，{content} 引用正文摘要。"
+                  />
+                  <details class="cover-prompt-options">
+                    <summary>
+                      <IconSparkles aria-hidden="true" />
+                      AI 优化提示词
+                      <IconChevronDown class="cover-prompt-chevron" aria-hidden="true" />
+                    </summary>
+                    <PromptOptimizer
+                      v-model="aiPrompt"
+                      :post-name="postName"
+                      :image-style="aiStyle"
+                      :image-size="aiSize"
+                      @update:loading="promptOptimizing = $event"
+                    />
+                  </details>
+                  <label class="cover-background-toggle">
+                    <span>
+                      <strong>生成底图，手动排版</strong>
+                      <span>在预览中添加标题、系列名和 Logo。</span>
+                    </span>
+                    <input
+                      v-model="backgroundOnly"
+                      class="cover-switch"
+                      type="checkbox"
+                      role="switch"
+                    />
+                  </label>
+                </div>
+
+                <div v-else-if="tab === 'articleImage'" class="cover-source-fields">
+                  <h3>正文图片</h3>
+                  <div v-if="!articleImages.length" class="cover-source-empty">
+                    <span class="cover-glyph"><IconImageOff aria-hidden="true" /></span>
+                    <strong>正文还没有图片</strong>
+                    <p>在文章中插入图片，再回来选择封面。</p>
+                  </div>
+                  <div v-else class="cover-source-gallery" aria-label="正文图片">
+                    <button
+                      v-for="(item, index) in articleImages"
+                      :key="item.source"
+                      type="button"
+                      class="cover-choice"
+                      @click="selectArticleImage(item.source)"
+                    >
+                      <img :src="item.source" alt="" loading="lazy" />
+                      <span>{{ item.alt || '正文图片 ' + (index + 1) }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div v-else class="cover-source-fields">
+                  <h3>随机图来源</h3>
+                  <div class="cover-random-list" role="group" aria-label="随机图来源">
+                    <button
+                      v-for="source in sources"
+                      :key="source.value"
+                      type="button"
+                      class="cover-choice"
+                      :aria-pressed="source.value === randomType"
+                      @click="randomType = source.value"
+                    >
+                      <span>
+                        <strong>{{ source.label }}</strong>
+                        <small>{{ source.description }}</small>
+                      </span>
+                      <IconCheck v-if="source.value === randomType" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <CoverStage label="当前封面">
+              <img v-if="currentCover" :src="currentCover" alt="当前文章封面" />
+              <div v-else class="cover-current-empty">
+                <IconImageOff aria-hidden="true" />
+                <span>这篇文章还没有封面</span>
+              </div>
+            </CoverStage>
+          </div>
+        </template>
+      </div>
     </VModal>
   </div>
 </template>
 
-<script lang="ts" setup>
-import { ref, computed, onBeforeUnmount } from "vue";
-import type { Editor } from "@tiptap/core";
-import { 
-  VButton, 
-  VDropdown, 
-  VTabbar,
-  VAlert, 
-  Toast,
-  VLoading,
-  VModal
-} from "@halo-dev/components";
-import axios from "axios";
-import { consoleApiClient } from "@halo-dev/api-client";
-import CustomCoverGenerator from "./CustomCoverGenerator.vue";
-import PromptOptimizer from "./PromptOptimizer.vue";
-import { useAiImageOptions } from "../composables/useAiImageOptions";
-
-// Icons
-import IconPicAi from "~icons/mingcute/pic-ai-line";
-import IconSparkles from "~icons/lucide/sparkles";
-import IconImage from "~icons/lucide/image";
-import IconCamera from "~icons/lucide/camera";
-import IconCheckCircle from "~icons/lucide/check-circle";
-import IconAlertCircle from "~icons/lucide/alert-circle";
-import IconWand2 from "~icons/lucide/wand-2";
-import IconRefresh from "~icons/lucide/refresh-cw";
-import IconPaintbrush from "~icons/lucide/paintbrush";
-
-interface Props {
-  editor: Editor;
-  isActive?: boolean;
-  disabled?: boolean;
-}
-
-const props = withDefaults(defineProps<Props>(), {
-  isActive: false,
-  disabled: false
-});
-
-const dropdownVisible = ref(false);
-const customCoverModalVisible = ref(false);
-
-// Tabs
-type TabType = "aiGenerated" | "customCover" | "randomImg" | "firstPostImg";
-const currentTab = ref<TabType>("aiGenerated");
-const tabItems = [
-  { label: "AI 生成", id: "aiGenerated" },
-  { label: "自定义封面", id: "customCover" },
-  { label: "随机图", id: "randomImg" },
-  { label: "文章首图", id: "firstPostImg" },
-];
-
-// 状态
-const status = ref<"idle" | "generating" | "success" | "failed">("idle");
-const message = ref("");
-const imageUrl = ref("");
-const elapsedTime = ref(0);
-const postName = ref("");
-const aiModelName = ref<string | undefined>("");
-const requiredImageCapabilities = { imageGeneration: { textToImage: true } };
-const aiSize = ref("2560x1440");
-const aiStyle = ref("默认");
-const defaultPrompt = `请为这篇博客文章创作一张适合作为文章封面的横版图片。
-创作要求：准确提炼文章主题，突出核心概念；构图简洁、主体明确，适合 16:9 横版展示；
-使用高级、统一的视觉风格，保证主体清晰、层次分明；不要生成任何文字、字母、Logo、水印或边框；
-避免杂乱背景、低清晰度、畸形物体和重复元素。
-文章标题：{title}
-文章内容摘要：{content}`;
-const aiPrompt = ref(defaultPrompt);
-const promptOptimizing = ref(false);
-let promptDefaultsLoaded = false;
-const randomType = ref("alcy");
-const randomTypeOptions = [
-  { label: "栗次元随机图", value: "alcy" },
-  { label: "风景", value: "views" },
-  { label: "自定义接口", value: "custom" },
-];
-const {
-  options: effectiveSizeOptions,
-  loading: modelLoading,
-  hasDeclaredSizes,
-} = useAiImageOptions(aiModelName, aiSize);
-
-const styleOptions = computed(() => [
-  { label: "默认 (智能匹配)", value: "默认" },
-  { label: "写实摄影", value: "写实摄影" },
-  { label: "二次元/动漫", value: "二次元/动漫" },
-  { label: "3D 渲染 (C4D风格)", value: "3D渲染" },
-  { label: "赛博朋克", value: "赛博朋克" },
-  { label: "中国风/水墨", value: "水墨画" },
-  { label: "油画/艺术", value: "油画" },
-  { label: "扁平插画", value: "扁平插画" },
-  { label: "极简主义", value: "极简主义" }
-]);
-
-let elapsedTimer: number | null = null;
-
-// 计算属性
-const generateButtonText = computed(() => {
-  switch (currentTab.value) {
-    case "aiGenerated": return "开始生成";
-    case "randomImg": return "获取随机图";
-    case "firstPostImg": return "提取首图";
-    default: return "生成";
-  }
-});
-
-function handleOpenDropdown(visible: boolean) {
-  if (!visible) {
-    dropdownVisible.value = false;
-    return;
-  }
-  
-  // 尝试从 URL 获取 postName
-  // 优先尝试从查询参数获取
-  const urlParams = new URLSearchParams(window.location.search);
-  let name = urlParams.get('name');
-
-  // 如果查询参数没有，尝试从路径获取
-  if (!name) {
-    const match = window.location.pathname.match(/\/posts\/([^/]+)\/edit/);
-    name = match ? match[1] : null;
-  }
-  
-  if (!name) {
-    Toast.warning("无法获取文章名称，请先保存文章或确保在文章编辑页面使用");
-    dropdownVisible.value = false;
-    return;
-  }
-  
-  postName.value = name;
-  dropdownVisible.value = true;
-  void loadDefaultPrompt();
-}
-
-async function loadDefaultPrompt() {
-  if (promptDefaultsLoaded) return;
-  promptDefaultsLoaded = true;
-  try {
-    const { data } = await consoleApiClient.plugin.plugin.fetchPluginJsonConfig({ name: "coverImage" });
-    const config = data as { ai?: { promptTemplate?: string }; random?: { defaultSource?: string } };
-    const template = config.ai?.promptTemplate;
-    const source = config.random?.defaultSource;
-    if (source && randomType.value === "alcy" && randomTypeOptions.some(option => option.value === source)) {
-      randomType.value = source;
-    }
-    if (template?.trim() && aiPrompt.value === defaultPrompt) {
-      aiPrompt.value = template;
-    }
-  } catch {
-    // 无设置读取权限时使用内置提示词，不阻断生成。
-  }
-}
-
-function resetStatus() {
-  status.value = "idle";
-  message.value = "";
-  stopTimers();
-}
-
-function openCustomCoverModal() {
-  dropdownVisible.value = false;
-  customCoverModalVisible.value = true;
-}
-
-// 触发生成
-async function handleGenerate() {
-  if (status.value === 'generating') return;
-
-  try {
-    status.value = "generating";
-    message.value = "正在处理...";
-    elapsedTime.value = 0;
-    imageUrl.value = "";
-
-    // 开始计时
-    elapsedTimer = window.setInterval(() => {
-      elapsedTime.value++;
-    }, 1000);
-
-    const response = await axios.post(
-      `/apis/coverimage.lik.cc/v1alpha1/generate/${encodeURIComponent(postName.value)}`,
-      {
-        type: currentTab.value,
-        ...(currentTab.value === "randomImg" ? { randomType: randomType.value } : {}),
-        ...(currentTab.value === "aiGenerated" ? {
-          model: aiModelName.value,
-          size: aiSize.value,
-          style: aiStyle.value,
-          prompt: aiPrompt.value,
-        } : {}),
-      },
-    );
-
-    if (response.data.status === "success") {
-      handleSuccess(response.data.imageUrl);
-    } else {
-      throw new Error(response.data.message || "生成失败");
-    }
-
-  } catch (error: any) {
-    status.value = "failed";
-    message.value = error.response?.data?.message || error.message || "请求失败";
-    stopTimers();
-    Toast.error("生成失败: " + message.value);
-  }
-}
-
-function handleSuccess(url: string) {
-  status.value = "success";
-  imageUrl.value = url;
-  stopTimers();
-  Toast.success("封面图设置成功！");
-}
-
-// 插入图片到编辑器
-function insertToEditor() {
-  if (!imageUrl.value || !props.editor) {
-    Toast.warning("无法插入图片");
-    return;
-  }
-  
-  props.editor
-    .chain()
-    .focus()
-    .insertContent({ type: "image", attrs: { src: imageUrl.value, alt: "封面图" } })
-    .run();
-  
-  Toast.success("图片已插入到文章正文中");
-  dropdownVisible.value = false;
-  resetStatus();
-}
-
-async function handleCustomCoverConfirm(dataUrl: string) {
-  if (!dataUrl || !postName.value) {
-    Toast.warning("无法生成封面图");
-    return;
-  }
-
-  customCoverModalVisible.value = false;
-  status.value = "generating";
-  message.value = "正在上传封面图...";
-  imageUrl.value = "";
-
-  try {
-    const response = await axios.post("/apis/coverimage.lik.cc/v1alpha1/upload", {
-      imageContent: dataUrl,
-      postName: postName.value,
-    });
-    const coverUrl = typeof response.data === "string"
-      ? response.data
-      : response.data?.imageUrl;
-    if (!coverUrl) {
-      throw new Error("上传接口未返回图片地址");
-    }
-    dropdownVisible.value = true;
-    handleSuccess(coverUrl);
-  } catch (error: any) {
-    dropdownVisible.value = true;
-    status.value = "failed";
-    message.value = error.response?.data || error.message || "上传失败";
-    stopTimers();
-    Toast.error("自定义封面上传失败: " + message.value);
-  }
-}
-
-// 停止计时器
-function stopTimers() {
-  if (elapsedTimer) {
-    clearInterval(elapsedTimer);
-    elapsedTimer = null;
-  }
-}
-
-onBeforeUnmount(stopTimers);
-</script>
-
 <style scoped>
-/* AI 基座将模型选项挂载到 body，外层弹层需低于其选项层级。 */
-:global(.v-popper__popper.cover-generator-popper) {
-  z-index: 1000;
+.cover-toolbar-button {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: 0.25rem;
+  color: #525252;
 }
 
-.cover-generator-toolbar-item {
-  display: inline-block;
+.cover-toolbar-button svg,
+.cover-next {
+  width: 1rem;
+  height: 1rem;
 }
 
-.toolbar-btn {
-  display: inline-flex;
+.cover-toolbar-button:is(:hover, .active) {
+  background: #eeeeee;
+  color: #161616;
+}
+
+.cover-toolbar-button:focus-visible {
+  outline: 2px solid #646464;
+  outline-offset: 2px;
+}
+
+.cover-toolbar-button:disabled {
+  opacity: 0.45;
+}
+
+:global(.modal-wrapper.cover-workspace-modal .modal-layer) {
+  background: #15151580;
+}
+
+:global(.modal-wrapper.cover-workspace-modal .modal-content) {
+  width: calc(100vw - 48px);
+  overflow: hidden;
+  border: 1px solid var(--cover-border);
+  border-radius: 14px;
+  background: var(--cover-surface);
+}
+
+:global(.modal-wrapper.cover-workspace-modal .modal-content > .modal-header) {
+  padding: 0;
+  border-color: var(--cover-border);
+}
+
+:global(.modal-wrapper.cover-workspace-modal .modal-content > .cover-workspace-body) {
+  min-height: 0;
+  padding: 0;
+}
+
+.cover-workspace-heading {
+  display: flex;
+  width: 100%;
+  min-height: 66px;
   align-items: center;
-  justify-content: center;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  width: 32px;
-  height: 32px;
-  padding: 6px;
-  border-radius: 4px;
-  color: #6b7280;
-  transition: all 0.2s ease;
+  gap: 0.75rem;
+  padding: 0.625rem 1.0625rem;
 }
 
-.toolbar-btn:hover:not(:disabled) {
-  color: #374151;
-  background: rgba(0, 0, 0, 0.05);
+.cover-workspace-title {
+  min-width: 0;
+  flex: 1;
 }
 
-.toolbar-btn.active {
-  color: var(--primary-color);
-  background: rgba(var(--primary-color-rgb), 0.1);
+.cover-workspace-title h2 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 650;
 }
 
-.toolbar-btn:disabled {
-  color: #9ca3af;
-  cursor: not-allowed;
+.cover-workspace-title p {
+  overflow: hidden;
+  margin: 0.125rem 0 0;
+  color: var(--cover-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Dropdown Styles */
-.cover-generator-dropdown {
-  width: 580px;
-  background: #fff;
+.cover-close-button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
   border-radius: 8px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  color: var(--cover-muted);
+}
+
+.cover-close-button:not(:disabled):hover {
+  background: var(--cover-subtle);
+  color: var(--cover-ink);
+}
+
+.cover-close-button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.cover-workspace-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.cover-workspace-content,
+.cover-applied-stage {
+  height: 100%;
+  min-height: 0;
+}
+
+.cover-sources {
+  --cover-panel-width: 24rem;
+}
+
+.cover-source-sidebar {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+.cover-source-content {
+  padding: 1.125rem;
+}
+
+.cover-source-fields {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.cover-source-fields h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.cover-source-fields :deep(.formkit-outer) {
+  min-width: 0;
+  margin: 0;
+  padding-block: 0;
+}
+
+.cover-source-fields :deep(.formkit-wrapper) {
+  gap: 0.375rem;
+}
+
+.cover-source-fields :deep(.formkit-inner) {
+  max-width: none;
+  border-color: var(--cover-border);
+  border-radius: 8px;
+}
+
+.cover-source-fields :deep(.formkit-label) {
+  color: var(--cover-ink);
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+
+.cover-source-fields :deep(.formkit-help) {
+  margin-top: 0.25rem;
+  color: var(--cover-muted);
+  font-size: 0.6875rem;
+}
+
+.cover-source-fields :deep(.formkit-inner:focus-within) {
+  border-color: var(--cover-muted);
+}
+
+.cover-ai-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.cover-prompt-options {
+  padding: 0 0.625rem;
+  border: 1px solid var(--cover-border);
+  border-radius: 9px;
+  background: var(--cover-canvas);
+}
+
+.cover-prompt-options summary {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--cover-ink);
+  font-size: 0.75rem;
+  font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+}
+
+.cover-prompt-options svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cover-prompt-options summary::-webkit-details-marker {
+  display: none;
+}
+
+.cover-prompt-chevron {
+  margin-left: auto;
+}
+
+.cover-prompt-options[open] .cover-prompt-chevron {
+  transform: rotate(180deg);
+}
+
+.cover-prompt-options[open] {
+  padding-bottom: 0.625rem;
+}
+
+.cover-background-toggle {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border-top: 1px solid var(--cover-border);
+  cursor: pointer;
+}
+
+.cover-background-toggle strong,
+.cover-background-toggle > span > span {
+  display: block;
+  font-size: 0.75rem;
+}
+
+.cover-background-toggle > span > span {
+  margin-top: 0.125rem;
+  color: var(--cover-muted);
+  font-size: 0.6875rem;
+}
+
+.cover-current-empty,
+.cover-source-empty,
+.cover-source-feedback {
+  display: grid;
+  min-height: 9rem;
+  align-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+
+.cover-current-empty {
+  color: var(--cover-muted);
+  font-size: 0.8125rem;
+}
+
+.cover-current-empty svg {
+  width: 29px;
+  height: 29px;
+  color: var(--cover-muted);
+  stroke-width: 1.4;
+}
+
+.cover-source-empty p,
+.cover-source-feedback p {
+  margin: 0;
+  color: var(--cover-muted);
+  font-size: 0.75rem;
+}
+
+.cover-source-feedback {
+  height: 100%;
+  padding: 1.25rem;
+}
+
+.cover-source-feedback h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.cover-source-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.cover-source-gallery button {
+  display: grid;
+  align-content: start;
+  gap: 0;
   overflow: hidden;
 }
 
-.content-area {
-  min-height: 300px;
-  max-height: 65vh;
-  overflow-y: auto;
-  padding-right: 4px;
+.cover-source-gallery img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--cover-canvas);
+  object-fit: cover;
 }
 
-/* 美化内部滚动条 */
-.content-area::-webkit-scrollbar {
-  width: 6px;
+.cover-source-gallery span {
+  overflow: hidden;
+  padding: 0.45rem 0.5rem;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.content-area::-webkit-scrollbar-track {
-  background: #f1f1f1;
-  border-radius: 3px;
+.cover-random-list {
+  display: grid;
+  gap: 0.625rem;
 }
 
-.content-area::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
-  border-radius: 3px;
+.cover-random-list button {
+  justify-content: space-between;
+  padding: 0.625rem 0.75rem;
 }
 
-.content-area::-webkit-scrollbar-thumb:hover {
-  background: #a1a1a1;
+.cover-random-list :is(strong, small) {
+  display: block;
 }
 
-.info-box {
-  background-color: #f9fafb;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 16px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 12px;
+.cover-random-list strong {
+  font-size: 0.8125rem;
 }
 
-.preview-image img {
-  max-width: 100%;
-  max-height: 200px;
-  border-radius: 4px;
-  border: 1px solid #e5e7eb;
+.cover-random-list small {
+  margin-top: 0.125rem;
+  color: var(--cover-muted);
+  font-size: 0.75rem;
 }
 
-/* Tailwind-like utilities if not available globally */
-.p-3 { padding: 0.75rem; }
-.pt-4 { padding-top: 1rem; }
-.mt-4 { margin-top: 1rem; }
-.mt-3 { margin-top: 0.75rem; }
-.mt-2 { margin-top: 0.5rem; }
-.mt-1 { margin-top: 0.25rem; }
-.mb-2 { margin-bottom: 0.5rem; }
-.mb-3 { margin-bottom: 0.75rem; }
-.mb-4 { margin-bottom: 1rem; }
-.text-xs { font-size: 0.75rem; line-height: 1rem; }
-.text-sm { font-size: 0.875rem; line-height: 1.25rem; }
-.font-medium { font-weight: 500; }
-.font-semibold { font-weight: 600; }
-.flex { display: flex; }
-.flex-col { flex-direction: column; }
-.items-center { align-items: center; }
-.justify-center { justify-content: center; }
-.justify-end { justify-content: flex-end; }
-.gap-2 { gap: 0.5rem; }
-.space-x-6 > * + * { margin-left: 1.5rem; }
-.space-y-1 > * + * { margin-top: 0.25rem; }
-.space-y-2 > * + * { margin-top: 0.5rem; }
-.border-t { border-top-width: 1px; }
-.border { border-width: 1px; }
-.border-gray-100 { border-color: #f3f4f6; }
-.border-gray-200 { border-color: #e5e7eb; }
-.bg-gradient-to-r { background-image: linear-gradient(to right, var(--tw-gradient-stops)); }
-.from-gray-50 { --tw-gradient-from: #f9fafb; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to, rgba(249, 250, 251, 0)); }
-.to-blue-50 { --tw-gradient-to: #eff6ff; }
-.bg-purple-100 { background-color: #e9d5ff; }
-.bg-blue-100 { background-color: #dbeafe; }
-.bg-green-100 { background-color: #dcfce7; }
-.rounded-lg { border-radius: 0.5rem; }
-.rounded { border-radius: 0.25rem; }
-.rounded-full { border-radius: 9999px; }
-.px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
-.py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-.text-gray-900 { color: #111827; }
-.text-gray-700 { color: #374151; }
-.text-gray-600 { color: #4b5563; }
-.text-gray-500 { color: #6b7280; }
-.text-gray-400 { color: #9ca3af; }
-.text-green-500 { color: #22c55e; }
-.text-green-600 { color: #16a34a; }
-.text-green-700 { color: #15803d; }
-.text-red-500 { color: #ef4444; }
-.text-purple-500 { color: #a855f7; }
-.text-purple-600 { color: #9333ea; }
-.text-purple-700 { color: #7c3aed; }
-.text-blue-500 { color: #3b82f6; }
-.text-blue-600 { color: #2563eb; }
-.text-blue-700 { color: #1d4ed8; }
-.text-orange-400 { color: #fb923c; }
-.text-orange-500 { color: #f97316; }
-.text-cyan-600 { color: #0891b2; }
-.text-cyan-700 { color: #0e7490; }
-.bg-cyan-100 { background-color: #cffafe; }
-.h-4 { height: 1rem; }
-.w-4 { width: 1rem; }
-.h-5 { height: 1.25rem; }
-.w-5 { width: 1.25rem; }
-.w-full { width: 100%; }
-.cursor-pointer { cursor: pointer; }
-.group:hover .group-hover\:text-gray-900 { color: #111827; }
-.focus\:ring-blue-500:focus { --tw-ring-color: #3b82f6; }
-.mr-3 { margin-right: 0.75rem; }
-.ml-2 { margin-left: 0.5rem; }
+@media (max-width: 760px) {
+  :global(.modal-wrapper.cover-workspace-modal .modal-content) {
+    width: calc(100vw - 16px);
+  }
+
+  :global(.modal-wrapper.cover-workspace-modal .modal-content > .cover-workspace-body) {
+    overflow-y: auto;
+  }
+
+  .cover-workspace-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+  }
+
+  .cover-close-button {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .cover-workspace-actions:not(:empty) {
+    grid-column: 1 / -1;
+    justify-content: end;
+    padding-top: 0.25rem;
+  }
+
+  .cover-source-sidebar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cover-source-content {
+    padding: 0.875rem 1rem;
+  }
+
+  .cover-workspace-content {
+    height: auto;
+  }
+
+  .cover-workspace-actions :deep(.btn) {
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 340px) {
+  .cover-download-action :deep(.btn-icon) {
+    margin-right: 0;
+  }
+
+  .cover-download-action span {
+    display: none;
+  }
+}
 </style>
