@@ -7,10 +7,10 @@ metadata:
   name: coverImage
 spec:
   enabled: true
-  requires: ">=2.27.0"
+  requires: ">=2.28.0"
   pluginDependencies:
     ai-foundation: ">=1.0.0 & <2.0.0"
-  version: "1.4.0"
+  version: "1.5.0"
   author:
     name: Handsome
     website: https://www.lik.cc/

@@ -125,7 +125,7 @@ onMounted(() => void loadPage(1))
         </div>
         <VButton
           class="cover-primary"
-          type="primary"
+          color="primary"
           :disabled="!selected.length || loading || running"
           :loading="running"
           @click="startBatch"
@@ -155,7 +155,7 @@ onMounted(() => void loadPage(1))
             <p>正在读取文章</p>
           </div>
           <div v-else-if="loadError" class="cover-management-load-error">
-            <VAlert type="error" :title="loadError" :closable="false" />
+            <VAlert color="danger" :title="loadError" :closable="false" />
           </div>
           <div v-else-if="!items.length" class="cover-management-empty">
             <span class="cover-glyph"><IconCheck aria-hidden="true" /></span>
@@ -275,364 +275,370 @@ onMounted(() => void loadPage(1))
 </template>
 
 <style scoped>
-.cover-management {
-  container: cover-management / inline-size;
-  min-width: 0;
-  min-height: calc(100dvh - 3.5rem);
-  background: var(--cover-surface);
-}
-
-.cover-management-header {
-  display: flex;
-  min-height: 74px;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0 2rem;
-  border-bottom: 1px solid var(--cover-border);
-}
-
-.cover-management-header h1 {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 650;
-}
-
-.cover-management-main {
-  max-width: 1512px;
-  margin: 0 auto;
-  padding: 1.75rem 2rem;
-}
-
-.cover-management-layout {
-  display: grid;
-  align-items: start;
-  gap: 1.25rem;
-}
-
-.cover-management-layout.has-progress {
-  grid-template-columns: minmax(0, 1.55fr) minmax(18rem, 1fr);
-}
-
-.cover-management-card {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--cover-border);
-  border-radius: var(--cover-radius);
-  background: var(--cover-surface);
-}
-
-.cover-management-heading {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.875rem;
-  margin-bottom: 1.125rem;
-}
-
-.cover-management-heading > div,
-.cover-management-progress-heading > div {
-  min-width: 0;
-  flex: 1;
-}
-
-.cover-management-heading h2 {
-  margin: 0;
-  font-size: 1.375rem;
-  font-weight: 650;
-  line-height: 1.4;
-}
-
-.cover-management-progress-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 1rem 1.125rem;
-}
-
-.cover-management-progress-heading h2 {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 650;
-}
-
-.cover-management-heading p,
-.cover-management-progress-heading p,
-.cover-management-result p,
-.cover-management-empty p {
-  margin: 0.2rem 0 0;
-  color: var(--cover-muted);
-  font-size: 0.8125rem;
-}
-
-.cover-management-filters {
-  display: flex;
-  align-items: end;
-  gap: 0.625rem;
-  padding: 0.875rem 1.25rem;
-}
-
-.cover-management-filters :deep(.formkit-outer) {
-  width: min(100%, 15rem);
-  min-width: 0;
-  margin: 0;
-  padding-block: 0;
-}
-
-.cover-management-filters :deep(.formkit-wrapper) {
-  gap: 0.375rem;
-}
-
-.cover-management-filters :deep(.formkit-inner) {
-  border-color: var(--cover-border);
-  border-radius: 8px;
-}
-
-.cover-management-filters :deep(.formkit-label) {
-  color: var(--cover-muted);
-  font-size: 0.75rem;
-}
-
-.cover-management-list-heading {
-  display: flex;
-  min-height: 2.5rem;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.375rem 0.75rem;
-  padding: 0.375rem 1.25rem;
-  border-block: 1px solid var(--cover-border);
-  background: var(--cover-canvas);
-  color: var(--cover-muted);
-  font-size: 0.75rem;
-}
-
-.cover-management-list-heading label {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  cursor: pointer;
-}
-
-.cover-management :is(.cover-management-list-heading, .cover-article-row) input {
-  width: 0.9375rem;
-  height: 0.9375rem;
-  flex: none;
-  border-color: #9caea4;
-}
-
-.cover-selection-count {
-  font-variant-numeric: tabular-nums;
-}
-
-.cover-management-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cover-management-list > li + li {
-  border-top: 1px solid var(--cover-border);
-}
-
-.cover-article-row {
-  display: flex;
-  min-height: 3.75rem;
-  align-items: stretch;
-  padding-inline: 0.625rem;
-}
-
-.cover-article-row:is(:hover, [data-selected='true']) {
-  background: var(--cover-canvas);
-}
-
-.cover-article-checkbox {
-  display: grid;
-  width: 2.1875rem;
-  flex: none;
-  place-items: center;
-  cursor: pointer;
-}
-
-.cover-article-link {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.625rem 0.5rem 0.1875rem;
-  color: var(--cover-ink);
-  font-size: 0.875rem;
-  overflow-wrap: anywhere;
-}
-
-.cover-article-link:hover {
-  text-decoration: underline;
-}
-
-.cover-article-thumb {
-  display: grid;
-  width: 2.75rem;
-  flex: none;
-  aspect-ratio: 4 / 3;
-  place-items: center;
-  border: 1px solid var(--cover-border);
-  border-radius: 5px;
-  background: var(--cover-canvas);
-  color: var(--cover-muted);
-}
-
-.cover-article-thumb svg,
-.cover-article-arrow {
-  width: 15px;
-  height: 15px;
-  flex: none;
-}
-
-.cover-article-arrow {
-  margin-left: auto;
-  color: var(--cover-muted);
-}
-
-.cover-management-empty {
-  display: grid;
-  min-height: 13rem;
-  align-content: center;
-  justify-items: center;
-  gap: 0.375rem;
-  padding: 1rem;
-  border-top: 1px solid var(--cover-border);
-  text-align: center;
-}
-
-.cover-management-empty .cover-glyph {
-  margin-bottom: 0.25rem;
-}
-
-.cover-management-load-error {
-  padding: 0 1.25rem 1.25rem;
-}
-
-.cover-management-pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 0.75rem 1.25rem;
-  border-top: 1px solid var(--cover-border);
-  color: var(--cover-muted);
-  font-size: 0.8125rem;
-}
-
-.cover-progress-track {
-  padding: 0 1.25rem 1rem;
-  border-bottom: 1px solid var(--cover-border);
-}
-
-.cover-progress-track progress {
-  display: block;
-  width: 100%;
-  height: 0.5rem;
-  overflow: hidden;
-  appearance: none;
-  border: 0;
-  border-radius: 999px;
-  background: var(--cover-subtle);
-  accent-color: var(--cover-ink);
-}
-
-.cover-progress-track progress::-webkit-progress-bar {
-  border-radius: 999px;
-  background: var(--cover-subtle);
-}
-
-.cover-progress-track progress::-webkit-progress-value {
-  border-radius: 999px;
-  background: var(--cover-ink);
-}
-
-.cover-progress-track progress::-moz-progress-bar {
-  border-radius: 999px;
-  background: var(--cover-ink);
-}
-
-.cover-management-result {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 1.25rem;
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-}
-
-.cover-management-result strong {
-  font-weight: 550;
-}
-
-.cover-management-status {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.2rem 0.45rem;
-  border-radius: 5px;
-  background: var(--cover-canvas);
-  color: var(--cover-muted);
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
-
-.cover-management-status svg {
-  width: 13px;
-  height: 13px;
-}
-
-.cover-management-status:is([data-status='success'], [data-status='running']) {
-  background: var(--cover-tint);
-  color: var(--cover-accent);
-}
-
-.cover-management-status[data-status='failed'] {
-  background: var(--cover-danger-bg);
-  color: var(--cover-danger);
-}
-
-@container cover-management (max-width: 780px) {
-  .cover-management-layout.has-progress {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@container cover-management (max-width: 550px) {
-  .cover-management-main,
-  .cover-management-header,
-  .cover-management-progress-heading,
-  .cover-management-filters,
-  .cover-management-list-heading,
-  .cover-management-load-error,
-  .cover-management-pagination,
-  .cover-progress-track,
-  .cover-management-result {
-    padding-inline: 0.875rem;
-  }
-
-  .cover-management-heading h2 {
-    font-size: 1.125rem;
+@layer halo-plugins.coverImage {
+  .cover-management {
+    container: cover-management / inline-size;
+    min-width: 0;
+    min-height: calc(100dvh - 3.5rem);
+    background: var(--cover-surface);
   }
 
   .cover-management-header {
-    min-height: 56px;
+    display: flex;
+    min-height: 74px;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0 2rem;
+    border-bottom: 1px solid var(--cover-border);
   }
 
-  .cover-management-filters :deep(.formkit-outer) {
+  .cover-management-header h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 650;
+  }
+
+  .cover-management-main {
+    max-width: 1512px;
+    margin: 0 auto;
+    padding: 1.75rem 2rem;
+  }
+
+  .cover-management-layout {
+    display: grid;
+    align-items: start;
+    gap: 1.25rem;
+  }
+
+  .cover-management-layout.has-progress {
+    grid-template-columns: minmax(0, 1.55fr) minmax(18rem, 1fr);
+  }
+
+  .cover-management-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--cover-border);
+    border-radius: var(--cover-radius);
+    background: var(--cover-surface);
+  }
+
+  .cover-management-heading {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.875rem;
+    margin-bottom: 1.125rem;
+  }
+
+  .cover-management-heading > div,
+  .cover-management-progress-heading > div {
+    min-width: 0;
     flex: 1;
   }
 
+  .cover-management-heading h2 {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 650;
+    line-height: 1.4;
+  }
+
+  .cover-management-progress-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1rem 1.125rem;
+  }
+
+  .cover-management-progress-heading h2 {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 650;
+  }
+
+  .cover-management-heading p,
+  .cover-management-progress-heading p,
+  .cover-management-result p,
+  .cover-management-empty p {
+    margin: 0.2rem 0 0;
+    color: var(--cover-muted);
+    font-size: 0.8125rem;
+  }
+
+  .cover-management-filters {
+    display: flex;
+    align-items: end;
+    gap: 0.625rem;
+    padding: 0.875rem 1.25rem;
+  }
+
+  .cover-management-filters :deep(.formkit-outer) {
+    width: min(100%, 15rem);
+    min-width: 0;
+    margin: 0;
+    padding-block: 0;
+  }
+
+  .cover-management-filters :deep(.formkit-wrapper) {
+    gap: 0.375rem;
+  }
+
+  .cover-management-filters :deep(.formkit-inner) {
+    border-color: var(--cover-border);
+    border-radius: var(--ui-radius-lg);
+  }
+
+  .cover-management-filters :deep(.formkit-label) {
+    color: var(--cover-muted);
+    font-size: 0.75rem;
+  }
+
+  .cover-management-list-heading {
+    display: flex;
+    min-height: 2.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.375rem 0.75rem;
+    padding: 0.375rem 1.25rem;
+    border-block: 1px solid var(--cover-border);
+    background: var(--cover-canvas);
+    color: var(--cover-muted);
+    font-size: 0.75rem;
+  }
+
+  .cover-management-list-heading label {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+  }
+
+  .cover-management :is(.cover-management-list-heading, .cover-article-row) input {
+    width: 0.9375rem;
+    height: 0.9375rem;
+    flex: none;
+    border-color: var(--ui-color-input);
+  }
+
+  .cover-selection-count {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cover-management-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .cover-management-list > li + li {
+    border-top: 1px solid var(--cover-border);
+  }
+
   .cover-article-row {
-    padding-inline: 0.25rem;
+    display: flex;
+    min-height: 3.75rem;
+    align-items: stretch;
+    padding-inline: 0.625rem;
+  }
+
+  .cover-article-row:hover {
+    background: var(--ui-color-surface-hover);
+  }
+
+  .cover-article-row[data-selected='true'] {
+    background: var(--ui-color-surface-selected);
+  }
+
+  .cover-article-checkbox {
+    display: grid;
+    width: 2.1875rem;
+    flex: none;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  .cover-article-link {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.625rem 0.5rem 0.1875rem;
+    color: var(--cover-ink);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  .cover-article-link:hover {
+    text-decoration: underline;
+  }
+
+  .cover-article-thumb {
+    display: grid;
+    width: 2.75rem;
+    flex: none;
+    aspect-ratio: 4 / 3;
+    place-items: center;
+    border: 1px solid var(--cover-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--cover-canvas);
+    color: var(--cover-muted);
+  }
+
+  .cover-article-thumb svg,
+  .cover-article-arrow {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+
+  .cover-article-arrow {
+    margin-left: auto;
+    color: var(--cover-muted);
+  }
+
+  .cover-management-empty {
+    display: grid;
+    min-height: 13rem;
+    align-content: center;
+    justify-items: center;
+    gap: 0.375rem;
+    padding: 1rem;
+    border-top: 1px solid var(--cover-border);
+    text-align: center;
+  }
+
+  .cover-management-empty .cover-glyph {
+    margin-bottom: 0.25rem;
+  }
+
+  .cover-management-load-error {
+    padding: 0 1.25rem 1.25rem;
+  }
+
+  .cover-management-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--cover-border);
+    color: var(--cover-muted);
+    font-size: 0.8125rem;
+  }
+
+  .cover-progress-track {
+    padding: 0 1.25rem 1rem;
+    border-bottom: 1px solid var(--cover-border);
+  }
+
+  .cover-progress-track progress {
+    display: block;
+    width: 100%;
+    height: 0.5rem;
+    overflow: hidden;
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    background: var(--cover-subtle);
+    accent-color: var(--ui-color-primary);
+  }
+
+  .cover-progress-track progress::-webkit-progress-bar {
+    border-radius: 999px;
+    background: var(--cover-subtle);
+  }
+
+  .cover-progress-track progress::-webkit-progress-value {
+    border-radius: 999px;
+    background: var(--ui-color-primary);
+  }
+
+  .cover-progress-track progress::-moz-progress-bar {
+    border-radius: 999px;
+    background: var(--ui-color-primary);
+  }
+
+  .cover-management-result {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1.25rem;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+
+  .cover-management-result strong {
+    font-weight: 550;
+  }
+
+  .cover-management-status {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.45rem;
+    border-radius: var(--ui-radius-sm);
+    background: var(--cover-canvas);
+    color: var(--cover-muted);
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .cover-management-status svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .cover-management-status:is([data-status='success'], [data-status='running']) {
+    background: var(--cover-tint);
+    color: var(--cover-accent);
+  }
+
+  .cover-management-status[data-status='failed'] {
+    background: var(--cover-danger-bg);
+    color: var(--cover-danger);
+  }
+
+  @container cover-management (max-width: 780px) {
+    .cover-management-layout.has-progress {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @container cover-management (max-width: 550px) {
+    .cover-management-main,
+    .cover-management-header,
+    .cover-management-progress-heading,
+    .cover-management-filters,
+    .cover-management-list-heading,
+    .cover-management-load-error,
+    .cover-management-pagination,
+    .cover-progress-track,
+    .cover-management-result {
+      padding-inline: 0.875rem;
+    }
+
+    .cover-management-heading h2 {
+      font-size: 1.125rem;
+    }
+
+    .cover-management-header {
+      min-height: 56px;
+    }
+
+    .cover-management-filters :deep(.formkit-outer) {
+      flex: 1;
+    }
+
+    .cover-article-row {
+      padding-inline: 0.25rem;
+    }
   }
 }
 </style>

@@ -356,10 +356,6 @@ function returnFromDesigner() {
   showSources.value = true
 }
 
-function keepDialogDuringApply(event: KeyboardEvent) {
-  if (applying.value) event.stopImmediatePropagation()
-}
-
 async function confirmCover(image: Blob, source?: string) {
   if (applying.value || !candidate.value) return
   if (currentPostName() !== postName.value) {
@@ -437,8 +433,8 @@ onBeforeUnmount(() => {
       :aria-label="dialogTitle"
       :body-class="['cover-workspace-body']"
       :mount-to-body="true"
+      :close-on-esc="!applying"
       class="cover-ui cover-workspace-modal"
-      @keyup.esc.capture="keepDialogDuringApply"
       @update:visible="!$event && closeDialog()"
     >
       <template #header>
@@ -464,7 +460,7 @@ onBeforeUnmount(() => {
               </VButton>
               <VButton
                 class="cover-primary"
-                type="primary"
+                color="primary"
                 :disabled="!previewEditor?.ready"
                 :loading="applying || previewEditor?.exporting"
                 @click="previewEditor?.apply()"
@@ -477,7 +473,7 @@ onBeforeUnmount(() => {
               <VButton
                 class="cover-secondary"
                 :disabled="customEditor?.exportingPreview"
-                :ghost="true"
+                variant="ghost"
                 @click="returnFromDesigner"
               >
                 <template #icon><IconArrowLeft aria-hidden="true" /></template>
@@ -493,7 +489,7 @@ onBeforeUnmount(() => {
               </VButton>
               <VButton
                 class="cover-primary"
-                type="primary"
+                color="primary"
                 :loading="customEditor?.exportingPreview"
                 @click="customEditor?.handleConfirm()"
               >
@@ -506,7 +502,7 @@ onBeforeUnmount(() => {
               <VButton
                 v-if="lastPreview"
                 class="cover-primary"
-                type="primary"
+                color="primary"
                 @click="runPreview(lastPreview)"
               >
                 重试
@@ -514,7 +510,7 @@ onBeforeUnmount(() => {
             </template>
             <template v-else-if="state === 'success'">
               <VButton class="cover-secondary" @click="state = 'idle'">返回来源</VButton>
-              <VButton class="cover-primary" type="primary" @click="insertToEditor">
+              <VButton class="cover-primary" color="primary" @click="insertToEditor">
                 插入正文
               </VButton>
             </template>
@@ -529,7 +525,7 @@ onBeforeUnmount(() => {
               <VButton
                 v-if="tab === 'aiGenerated'"
                 class="cover-primary"
-                type="primary"
+                color="primary"
                 :disabled="modelLoading || promptOptimizing"
                 @click="generate"
               >
@@ -539,7 +535,7 @@ onBeforeUnmount(() => {
               <VButton
                 v-if="tab === 'randomImg'"
                 class="cover-primary"
-                type="primary"
+                color="primary"
                 @click="generate"
               >
                 获取随机图
@@ -582,7 +578,7 @@ onBeforeUnmount(() => {
             <p class="cover-dimensions">已用时 {{ elapsed }} 秒</p>
           </div>
           <div v-else-if="state === 'failed'" class="cover-source-feedback">
-            <VAlert type="error" title="预览生成失败" :description="error" :closable="false" />
+            <VAlert color="danger" title="预览生成失败" :description="error" :closable="false" />
           </div>
           <CoverStage
             v-else-if="state === 'success'"
@@ -743,393 +739,393 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.cover-toolbar-button {
-  display: grid;
-  width: 1.75rem;
-  height: 1.75rem;
-  place-items: center;
-  border-radius: 0.25rem;
-  color: #525252;
-}
-
-.cover-toolbar-button svg,
-.cover-next {
-  width: 1rem;
-  height: 1rem;
-}
-
-.cover-toolbar-button:is(:hover, .active) {
-  background: #eeeeee;
-  color: #161616;
-}
-
-.cover-toolbar-button:focus-visible {
-  outline: 2px solid #646464;
-  outline-offset: 2px;
-}
-
-.cover-toolbar-button:disabled {
-  opacity: 0.45;
-}
-
-:global(.modal-wrapper.cover-workspace-modal .modal-layer) {
-  background: #15151580;
-}
-
-:global(.modal-wrapper.cover-workspace-modal .modal-content) {
-  width: calc(100vw - 48px);
-  overflow: hidden;
-  border: 1px solid var(--cover-border);
-  border-radius: 14px;
-  background: var(--cover-surface);
-}
-
-:global(.modal-wrapper.cover-workspace-modal .modal-content > .modal-header) {
-  padding: 0;
-  border-color: var(--cover-border);
-}
-
-:global(.modal-wrapper.cover-workspace-modal .modal-content > .cover-workspace-body) {
-  min-height: 0;
-  padding: 0;
-}
-
-.cover-workspace-heading {
-  display: flex;
-  width: 100%;
-  min-height: 66px;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.625rem 1.0625rem;
-}
-
-.cover-workspace-title {
-  min-width: 0;
-  flex: 1;
-}
-
-.cover-workspace-title h2 {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.35;
-  font-weight: 650;
-}
-
-.cover-workspace-title p {
-  overflow: hidden;
-  margin: 0.125rem 0 0;
-  color: var(--cover-muted);
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cover-close-button {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  place-items: center;
-  border-radius: 8px;
-  color: var(--cover-muted);
-}
-
-.cover-close-button:not(:disabled):hover {
-  background: var(--cover-subtle);
-  color: var(--cover-ink);
-}
-
-.cover-close-button svg {
-  width: 17px;
-  height: 17px;
-}
-
-.cover-workspace-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-.cover-workspace-content,
-.cover-applied-stage {
-  height: 100%;
-  min-height: 0;
-}
-
-.cover-sources {
-  --cover-panel-width: 24rem;
-}
-
-.cover-source-sidebar {
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-  grid-template-columns: 64px minmax(0, 1fr);
-}
-
-.cover-source-content {
-  padding: 1.125rem;
-}
-
-.cover-source-fields {
-  display: grid;
-  gap: 0.875rem;
-}
-
-.cover-source-fields h3 {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 650;
-}
-
-.cover-source-fields :deep(.formkit-outer) {
-  min-width: 0;
-  margin: 0;
-  padding-block: 0;
-}
-
-.cover-source-fields :deep(.formkit-wrapper) {
-  gap: 0.375rem;
-}
-
-.cover-source-fields :deep(.formkit-inner) {
-  max-width: none;
-  border-color: var(--cover-border);
-  border-radius: 8px;
-}
-
-.cover-source-fields :deep(.formkit-label) {
-  color: var(--cover-ink);
-  font-size: 0.75rem;
-  font-weight: 550;
-}
-
-.cover-source-fields :deep(.formkit-help) {
-  margin-top: 0.25rem;
-  color: var(--cover-muted);
-  font-size: 0.6875rem;
-}
-
-.cover-source-fields :deep(.formkit-inner:focus-within) {
-  border-color: var(--cover-muted);
-}
-
-.cover-ai-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.625rem;
-}
-
-.cover-prompt-options {
-  padding: 0 0.625rem;
-  border: 1px solid var(--cover-border);
-  border-radius: 9px;
-  background: var(--cover-canvas);
-}
-
-.cover-prompt-options summary {
-  display: flex;
-  min-height: 36px;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--cover-ink);
-  font-size: 0.75rem;
-  font-weight: 550;
-  list-style: none;
-  cursor: pointer;
-}
-
-.cover-prompt-options svg {
-  width: 15px;
-  height: 15px;
-}
-
-.cover-prompt-options summary::-webkit-details-marker {
-  display: none;
-}
-
-.cover-prompt-chevron {
-  margin-left: auto;
-}
-
-.cover-prompt-options[open] .cover-prompt-chevron {
-  transform: rotate(180deg);
-}
-
-.cover-prompt-options[open] {
-  padding-bottom: 0.625rem;
-}
-
-.cover-background-toggle {
-  display: flex;
-  min-height: 3.5rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0.625rem;
-  border-top: 1px solid var(--cover-border);
-  cursor: pointer;
-}
-
-.cover-background-toggle strong,
-.cover-background-toggle > span > span {
-  display: block;
-  font-size: 0.75rem;
-}
-
-.cover-background-toggle > span > span {
-  margin-top: 0.125rem;
-  color: var(--cover-muted);
-  font-size: 0.6875rem;
-}
-
-.cover-current-empty,
-.cover-source-empty,
-.cover-source-feedback {
-  display: grid;
-  min-height: 9rem;
-  align-content: center;
-  justify-items: center;
-  gap: 0.5rem;
-  text-align: center;
-}
-
-.cover-current-empty {
-  color: var(--cover-muted);
-  font-size: 0.8125rem;
-}
-
-.cover-current-empty svg {
-  width: 29px;
-  height: 29px;
-  color: var(--cover-muted);
-  stroke-width: 1.4;
-}
-
-.cover-source-empty p,
-.cover-source-feedback p {
-  margin: 0;
-  color: var(--cover-muted);
-  font-size: 0.75rem;
-}
-
-.cover-source-feedback {
-  height: 100%;
-  padding: 1.25rem;
-}
-
-.cover-source-feedback h3 {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 650;
-}
-
-.cover-source-gallery {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.625rem;
-}
-
-.cover-source-gallery button {
-  display: grid;
-  align-content: start;
-  gap: 0;
-  overflow: hidden;
-}
-
-.cover-source-gallery img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  background: var(--cover-canvas);
-  object-fit: cover;
-}
-
-.cover-source-gallery span {
-  overflow: hidden;
-  padding: 0.45rem 0.5rem;
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cover-random-list {
-  display: grid;
-  gap: 0.625rem;
-}
-
-.cover-random-list button {
-  justify-content: space-between;
-  padding: 0.625rem 0.75rem;
-}
-
-.cover-random-list :is(strong, small) {
-  display: block;
-}
-
-.cover-random-list strong {
-  font-size: 0.8125rem;
-}
-
-.cover-random-list small {
-  margin-top: 0.125rem;
-  color: var(--cover-muted);
-  font-size: 0.75rem;
-}
-
-@media (max-width: 760px) {
-  :global(.modal-wrapper.cover-workspace-modal .modal-content) {
-    width: calc(100vw - 16px);
+@layer halo-plugins.coverImage {
+  .cover-toolbar-button {
+    display: grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    place-items: center;
+    border-radius: var(--ui-radius-sm);
+    color: var(--ui-color-foreground-secondary);
   }
 
-  :global(.modal-wrapper.cover-workspace-modal .modal-content > .cover-workspace-body) {
-    overflow-y: auto;
+  .cover-toolbar-button svg,
+  .cover-next {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .cover-toolbar-button:is(:hover, .active) {
+    background: var(--ui-color-surface-hover);
+    color: var(--ui-color-foreground);
+  }
+
+  .cover-toolbar-button:focus-visible {
+    outline: 2px solid var(--ui-color-ring);
+    outline-offset: 2px;
+  }
+
+  .cover-toolbar-button:disabled {
+    opacity: var(--ui-opacity-disabled);
+  }
+
+  :global(.modal-wrapper.cover-workspace-modal .modal-layer) {
+    background: var(--ui-color-overlay);
+  }
+
+  :global(.modal-wrapper.cover-workspace-modal .modal-content) {
+    width: calc(100vw - 48px);
+    overflow: hidden;
+    border: 1px solid var(--cover-border);
+    border-radius: var(--ui-radius-xl);
+    background: var(--cover-surface);
+  }
+
+  :global(.modal-wrapper.cover-workspace-modal .modal-content > .modal-header) {
+    padding: 0;
+    border-color: var(--cover-border);
+  }
+
+  :global(.modal-wrapper.cover-workspace-modal .modal-content .cover-workspace-body) {
+    height: 100%;
+    min-height: 0;
+    padding: 0;
   }
 
   .cover-workspace-heading {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0.5rem;
-    padding: 0.625rem 0.75rem;
+    display: flex;
+    width: 100%;
+    min-height: 66px;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 1.0625rem;
+  }
+
+  .cover-workspace-title {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .cover-workspace-title h2 {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.35;
+    font-weight: 650;
+  }
+
+  .cover-workspace-title p {
+    overflow: hidden;
+    margin: 0.125rem 0 0;
+    color: var(--cover-muted);
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .cover-close-button {
-    grid-column: 3;
-    grid-row: 1;
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    place-items: center;
+    border-radius: var(--ui-radius-lg);
+    color: var(--cover-muted);
   }
 
-  .cover-workspace-actions:not(:empty) {
-    grid-column: 1 / -1;
-    justify-content: end;
-    padding-top: 0.25rem;
+  .cover-close-button:not(:disabled):hover {
+    background: var(--ui-color-surface-hover);
+    color: var(--cover-ink);
+  }
+
+  .cover-close-button svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .cover-workspace-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+
+  .cover-workspace-content,
+  .cover-applied-stage {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .cover-sources {
+    --cover-panel-width: 24rem;
   }
 
   .cover-source-sidebar {
-    grid-template-columns: minmax(0, 1fr);
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: 64px minmax(0, 1fr);
   }
 
   .cover-source-content {
-    padding: 0.875rem 1rem;
+    padding: 1.125rem;
   }
 
-  .cover-workspace-content {
-    height: auto;
+  .cover-source-fields {
+    display: grid;
+    gap: 0.875rem;
   }
 
-  .cover-workspace-actions :deep(.btn) {
-    padding-inline: 10px;
-  }
-}
-
-@media (max-width: 340px) {
-  .cover-download-action :deep(.btn-icon) {
-    margin-right: 0;
+  .cover-source-fields h3 {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 650;
   }
 
-  .cover-download-action span {
+  .cover-source-fields :deep(.formkit-outer) {
+    min-width: 0;
+    margin: 0;
+    padding-block: 0;
+  }
+
+  .cover-source-fields :deep(.formkit-wrapper) {
+    gap: 0.375rem;
+  }
+
+  .cover-source-fields :deep(.formkit-inner) {
+    max-width: none;
+    border-color: var(--cover-border);
+    border-radius: var(--ui-radius-lg);
+  }
+
+  .cover-source-fields :deep(.formkit-label) {
+    color: var(--cover-ink);
+    font-size: 0.75rem;
+    font-weight: 550;
+  }
+
+  .cover-source-fields :deep(.formkit-help) {
+    margin-top: 0.25rem;
+    color: var(--cover-muted);
+    font-size: 0.6875rem;
+  }
+
+  .cover-source-fields :deep(.formkit-inner:focus-within) {
+    border-color: var(--ui-color-ring);
+  }
+
+  .cover-ai-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+
+  .cover-prompt-options {
+    padding: 0 0.625rem;
+    border: 1px solid var(--cover-border);
+    border-radius: var(--ui-radius-lg);
+    background: var(--cover-canvas);
+  }
+
+  .cover-prompt-options summary {
+    display: flex;
+    min-height: 36px;
+    align-items: center;
+    gap: 0.375rem;
+    color: var(--cover-ink);
+    font-size: 0.75rem;
+    font-weight: 550;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .cover-prompt-options svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .cover-prompt-options summary::-webkit-details-marker {
     display: none;
+  }
+
+  .cover-prompt-chevron {
+    margin-left: auto;
+  }
+
+  .cover-prompt-options[open] .cover-prompt-chevron {
+    transform: rotate(180deg);
+  }
+
+  .cover-prompt-options[open] {
+    padding-bottom: 0.625rem;
+  }
+
+  .cover-background-toggle {
+    display: flex;
+    min-height: 3.5rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.625rem;
+    border-top: 1px solid var(--cover-border);
+    cursor: pointer;
+  }
+
+  .cover-background-toggle strong,
+  .cover-background-toggle > span > span {
+    display: block;
+    font-size: 0.75rem;
+  }
+
+  .cover-background-toggle > span > span {
+    margin-top: 0.125rem;
+    color: var(--cover-muted);
+    font-size: 0.6875rem;
+  }
+
+  .cover-current-empty,
+  .cover-source-empty,
+  .cover-source-feedback {
+    display: grid;
+    min-height: 9rem;
+    align-content: center;
+    justify-items: center;
+    gap: 0.5rem;
+    text-align: center;
+  }
+
+  .cover-current-empty {
+    color: var(--cover-muted);
+    font-size: 0.8125rem;
+  }
+
+  .cover-current-empty svg {
+    width: 29px;
+    height: 29px;
+    color: var(--cover-muted);
+    stroke-width: 1.4;
+  }
+
+  .cover-source-empty p,
+  .cover-source-feedback p {
+    margin: 0;
+    color: var(--cover-muted);
+    font-size: 0.75rem;
+  }
+
+  .cover-source-feedback {
+    height: 100%;
+    padding: 1.25rem;
+  }
+
+  .cover-source-feedback h3 {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 650;
+  }
+
+  .cover-source-gallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+
+  .cover-source-gallery button {
+    display: grid;
+    align-content: start;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  .cover-source-gallery img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: var(--cover-canvas);
+    object-fit: cover;
+  }
+
+  .cover-source-gallery span {
+    overflow: hidden;
+    padding: 0.45rem 0.5rem;
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cover-random-list {
+    display: grid;
+    gap: 0.625rem;
+  }
+
+  .cover-random-list button {
+    justify-content: space-between;
+    padding: 0.625rem 0.75rem;
+  }
+
+  .cover-random-list :is(strong, small) {
+    display: block;
+  }
+
+  .cover-random-list strong {
+    font-size: 0.8125rem;
+  }
+
+  .cover-random-list small {
+    margin-top: 0.125rem;
+    color: var(--cover-muted);
+    font-size: 0.75rem;
+  }
+
+  @media (max-width: 760px) {
+    :global(.modal-wrapper.cover-workspace-modal .modal-content) {
+      width: calc(100vw - 16px);
+    }
+
+    :global(.modal-wrapper.cover-workspace-modal .modal-content .cover-workspace-body) {
+      height: auto;
+      overflow-y: auto;
+    }
+
+    .cover-workspace-heading {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 0.5rem;
+      padding: 0.625rem 0.75rem;
+    }
+
+    .cover-close-button {
+      grid-column: 3;
+      grid-row: 1;
+    }
+
+    .cover-workspace-actions:not(:empty) {
+      grid-column: 1 / -1;
+      justify-content: end;
+      padding-top: 0.25rem;
+    }
+
+    .cover-source-sidebar {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cover-source-content {
+      padding: 0.875rem 1rem;
+    }
+
+    .cover-workspace-content {
+      height: auto;
+    }
+
+    .cover-workspace-actions :deep(.btn) {
+      padding-inline: 10px;
+    }
+  }
+
+  @media (max-width: 340px) {
+    .cover-download-action span {
+      display: none;
+    }
   }
 }
 </style>

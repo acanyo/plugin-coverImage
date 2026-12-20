@@ -262,7 +262,7 @@ defineExpose({ apply, ready, exporting })
         </template>
       </section>
       <div v-if="error || exportError" class="cover-proof-alert" role="alert">
-        <VAlert type="error" :title="error || exportError" :closable="false" />
+        <VAlert color="danger" :title="error || exportError" :closable="false" />
       </div>
     </aside>
 
@@ -295,190 +295,192 @@ defineExpose({ apply, ready, exporting })
 </template>
 
 <style scoped>
-.cover-proof {
-  --cover-panel-width: 21rem;
-}
-
-.cover-proof-section {
-  display: grid;
-  min-width: 0;
-  gap: 0.875rem;
-  padding: 1.125rem 1.25rem;
-  border-bottom: 1px solid var(--cover-border);
-}
-
-.cover-proof-alert {
-  padding: 1rem 1.25rem;
-}
-
-.cover-proof-section h3 {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 650;
-}
-
-.cover-proof-section fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.cover-proof-section legend {
-  padding: 0 0 0.4rem;
-  color: var(--cover-muted);
-  font-size: 0.75rem;
-  font-weight: 550;
-}
-
-.cover-format-options,
-.cover-layout-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.375rem;
-}
-
-.cover-format-choice {
-  min-height: 3.125rem;
-  padding: 0.5rem;
-  font-size: 0.75rem;
-}
-
-.cover-format-frame {
-  width: 1.15rem;
-  flex: none;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-}
-
-.cover-format-choice :is(strong, small) {
-  display: block;
-  white-space: nowrap;
-}
-
-.cover-format-choice strong {
-  font-weight: 600;
-}
-
-.cover-format-choice small {
-  color: var(--cover-muted);
-  font-family: var(--cover-mono);
-  font-size: 0.625rem;
-}
-
-.cover-crop-position {
-  display: flex;
-  align-items: end;
-  gap: 0.75rem;
-  margin-top: 0.25rem;
-}
-
-.cover-crop-position .cover-field {
-  flex: 1;
-}
-
-.cover-inline-action {
-  min-height: 28px;
-  padding: 0.125rem 0.375rem;
-  border-radius: 6px;
-  color: var(--cover-ink);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.cover-inline-action:hover {
-  background: var(--cover-subtle);
-}
-
-.cover-compose-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  cursor: pointer;
-}
-
-.cover-compose-toggle strong {
-  font-size: 0.875rem;
-  font-weight: 650;
-}
-
-.cover-layout-options button {
-  display: grid;
-  justify-items: stretch;
-  padding: 6px 6px 8px;
-  text-align: center;
-  font-size: 0.75rem;
-}
-
-.cover-layout-sample {
-  display: grid;
-  min-height: 34px;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--cover-subtle);
-}
-
-.cover-layout-sample svg,
-.cover-logo-upload svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-.cover-proof-logo {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-}
-
-.cover-logo-upload {
-  position: relative;
-  display: flex;
-  min-height: 2.25rem;
-  flex: 1;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.375rem 0.625rem;
-  border: 1px dashed var(--cover-border);
-  border-radius: 8px;
-  color: var(--cover-ink);
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-
-.cover-logo-upload:hover,
-.cover-logo-upload:focus-within {
-  border-color: var(--cover-ink);
-  background: var(--cover-subtle);
-}
-
-.cover-logo-upload:focus-within {
-  outline: 2px solid var(--cover-ink);
-  outline-offset: 2px;
-}
-
-.cover-logo-upload input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.cover-proof-error {
-  margin: 0;
-  color: var(--cover-danger);
-  font-size: 0.8125rem;
-}
-
-@media (max-width: 760px) {
-  .cover-proof :deep(.cover-stage-pane) {
-    order: -1;
+@layer halo-plugins.coverImage {
+  .cover-proof {
+    --cover-panel-width: 21rem;
   }
 
   .cover-proof-section {
-    padding: 0.875rem 1rem;
+    display: grid;
+    min-width: 0;
+    gap: 0.875rem;
+    padding: 1.125rem 1.25rem;
+    border-bottom: 1px solid var(--cover-border);
+  }
+
+  .cover-proof-alert {
+    padding: 1rem 1.25rem;
+  }
+
+  .cover-proof-section h3 {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 650;
+  }
+
+  .cover-proof-section fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .cover-proof-section legend {
+    padding: 0 0 0.4rem;
+    color: var(--cover-muted);
+    font-size: 0.75rem;
+    font-weight: 550;
+  }
+
+  .cover-format-options,
+  .cover-layout-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.375rem;
+  }
+
+  .cover-format-choice {
+    min-height: 3.125rem;
+    padding: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .cover-format-frame {
+    width: 1.15rem;
+    flex: none;
+    border: 1px solid currentColor;
+    border-radius: var(--ui-radius-xs);
+  }
+
+  .cover-format-choice :is(strong, small) {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .cover-format-choice strong {
+    font-weight: 600;
+  }
+
+  .cover-format-choice small {
+    color: var(--cover-muted);
+    font-family: var(--cover-mono);
+    font-size: 0.625rem;
+  }
+
+  .cover-crop-position {
+    display: flex;
+    align-items: end;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+  }
+
+  .cover-crop-position .cover-field {
+    flex: 1;
+  }
+
+  .cover-inline-action {
+    min-height: 28px;
+    padding: 0.125rem 0.375rem;
+    border-radius: var(--ui-radius-md);
+    color: var(--cover-ink);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .cover-inline-action:hover {
+    background: var(--ui-color-surface-hover);
+  }
+
+  .cover-compose-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    cursor: pointer;
+  }
+
+  .cover-compose-toggle strong {
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+
+  .cover-layout-options button {
+    display: grid;
+    justify-items: stretch;
+    padding: 6px 6px 8px;
+    text-align: center;
+    font-size: 0.75rem;
+  }
+
+  .cover-layout-sample {
+    display: grid;
+    min-height: 34px;
+    place-items: center;
+    border-radius: var(--ui-radius-md);
+    background: var(--cover-subtle);
+  }
+
+  .cover-layout-sample svg,
+  .cover-logo-upload svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+
+  .cover-proof-logo {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .cover-logo-upload {
+    position: relative;
+    display: flex;
+    min-height: 2.25rem;
+    flex: 1;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.375rem 0.625rem;
+    border: 1px dashed var(--cover-border);
+    border-radius: var(--ui-radius-lg);
+    color: var(--cover-ink);
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .cover-logo-upload:hover,
+  .cover-logo-upload:focus-within {
+    border-color: var(--ui-color-border-strong);
+    background: var(--ui-color-surface-hover);
+  }
+
+  .cover-logo-upload:focus-within {
+    outline: 2px solid var(--ui-color-ring);
+    outline-offset: 2px;
+  }
+
+  .cover-logo-upload input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .cover-proof-error {
+    margin: 0;
+    color: var(--cover-danger);
+    font-size: 0.8125rem;
+  }
+
+  @media (max-width: 760px) {
+    .cover-proof :deep(.cover-stage-pane) {
+      order: -1;
+    }
+
+    .cover-proof-section {
+      padding: 0.875rem 1rem;
+    }
   }
 }
 </style>

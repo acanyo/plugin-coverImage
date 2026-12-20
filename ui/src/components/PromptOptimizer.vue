@@ -56,19 +56,21 @@ async function handleOptimize() {
         >撤销优化</VButton
       >
     </div>
-    <VAlert v-if="error" type="error" :title="error" :closable="false" />
+    <VAlert v-if="error" color="danger" :title="error" :closable="false" />
   </div>
 </template>
 
 <style scoped>
-.cover-prompt-optimizer {
-  display: grid;
-  gap: 0.625rem;
-}
+@layer halo-plugins.coverImage {
+  .cover-prompt-optimizer {
+    display: grid;
+    gap: 0.625rem;
+  }
 
-.cover-prompt-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  .cover-prompt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
 }
 </style>

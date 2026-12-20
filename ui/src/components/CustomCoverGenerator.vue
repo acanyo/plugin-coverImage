@@ -244,7 +244,7 @@ function clearIcon() {
 }
 
 function getFontFamily(): string {
-  return '"default_font_family", "PingFang SC", "Microsoft YaHei", sans-serif'
+  return '"coverImage-tengxiang", "PingFang SC", "Microsoft YaHei", sans-serif'
 }
 
 function roundRect(
@@ -586,154 +586,157 @@ defineExpose({ downloadImage, handleConfirm, exportingPreview })
 </script>
 
 <style scoped>
-.cover-designer {
-  --cover-panel-width: 24rem;
-}
-
-.cover-designer-inspector {
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-  grid-template-columns: 60px minmax(0, 1fr);
-}
-
-.cover-designer-fields h3 {
-  margin: 0 0 0.125rem;
-  font-size: 0.875rem;
-  font-weight: 650;
-}
-
-.cover-designer-fields {
-  display: grid;
-  min-width: 0;
-  gap: 0.875rem;
-  padding: 1.125rem;
-}
-
-.cover-designer-fields :deep(.formkit-outer) {
-  margin: 0;
-  padding-block: 0;
-}
-
-.cover-designer-fields :deep(.formkit-wrapper) {
-  gap: 0.375rem;
-}
-
-.cover-designer-fields :deep(.formkit-label) {
-  color: var(--cover-ink);
-  font-size: 0.8125rem;
-}
-
-.cover-designer-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.625rem;
-}
-
-.cover-value-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.cover-value-label output {
-  color: var(--cover-muted);
-}
-
-.cover-designer-fields :is(.cover-designer-palette, .cover-designer-gradient) {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.cover-designer-fields legend {
-  padding: 0 0 0.4rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.cover-preset-grid {
-  display: grid;
-  max-height: 13rem;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.375rem;
-  overflow-y: auto;
-  padding: 0.25rem;
-}
-
-.cover-preset {
-  display: grid;
-  aspect-ratio: 4 / 3;
-  place-items: center;
-  border: 1px solid #16161619;
-  border-radius: 7px;
-}
-
-.cover-preset:hover {
-  border-color: var(--cover-ink);
-}
-
-.cover-preset[aria-pressed='true'] {
-  outline: 2px solid var(--cover-ink);
-  outline-offset: 1px;
-}
-
-.cover-preset span {
-  display: grid;
-  width: 1.125rem;
-  height: 1.125rem;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--cover-surface);
-  color: var(--cover-ink);
-}
-
-.cover-preset svg {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-
-.cover-designer-fields .cover-designer-gradient {
-  display: grid;
-  gap: 0.625rem;
-  padding: 0.625rem;
-  border: 1px solid var(--cover-border);
-  border-radius: 8px;
-}
-
-.cover-designer-gradient legend {
-  padding: 0 0.375rem;
-}
-
-.cover-field input[type='color'] {
-  width: 100%;
-  min-height: 32px;
-  padding: 0.125rem 0.25rem;
-  border: 1px solid var(--cover-border);
-  border-radius: 8px;
-}
-
-.cover-icon-background {
-  align-items: end;
-}
-
-.cover-icon-transparent {
-  display: flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--cover-muted);
-  font-size: 0.75rem;
-}
-
-@media (max-width: 760px) {
-  .cover-designer-inspector {
-    grid-template-columns: minmax(0, 1fr);
+@layer halo-plugins.coverImage {
+  .cover-designer {
+    --cover-panel-width: 24rem;
   }
 
-  .cover-designer :deep(.cover-stage-pane) {
-    order: -1;
+  .cover-designer-inspector {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+
+  .cover-designer-fields h3 {
+    margin: 0 0 0.125rem;
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+
+  .cover-designer-fields {
+    display: grid;
+    min-width: 0;
+    gap: 0.875rem;
+    padding: 1.125rem;
+  }
+
+  .cover-designer-fields :deep(.formkit-outer) {
+    margin: 0;
+    padding-block: 0;
+  }
+
+  .cover-designer-fields :deep(.formkit-wrapper) {
+    gap: 0.375rem;
+  }
+
+  .cover-designer-fields :deep(.formkit-label) {
+    color: var(--cover-ink);
+    font-size: 0.8125rem;
+  }
+
+  .cover-designer-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+
+  .cover-value-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .cover-value-label output {
+    color: var(--cover-muted);
+  }
+
+  .cover-designer-fields :is(.cover-designer-palette, .cover-designer-gradient) {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .cover-designer-fields legend {
+    padding: 0 0 0.4rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .cover-preset-grid {
+    display: grid;
+    max-height: 13rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.375rem;
+    overflow-y: auto;
+    padding: 0.25rem;
+  }
+
+  .cover-preset {
+    display: grid;
+    aspect-ratio: 4 / 3;
+    place-items: center;
+    border: 1px solid var(--cover-border);
+    border-radius: var(--ui-radius-md);
+  }
+
+  .cover-preset:hover {
+    border-color: var(--ui-color-border-strong);
+  }
+
+  .cover-preset[aria-pressed='true'] {
+    outline: 2px solid var(--ui-color-ring);
+    outline-offset: 1px;
+  }
+
+  .cover-preset span {
+    display: grid;
+    width: 1.125rem;
+    height: 1.125rem;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--cover-surface);
+    color: var(--cover-ink);
+  }
+
+  .cover-preset svg {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+
+  .cover-designer-fields .cover-designer-gradient {
+    display: grid;
+    gap: 0.625rem;
+    padding: 0.625rem;
+    border: 1px solid var(--cover-border);
+    border-radius: var(--ui-radius-lg);
+  }
+
+  .cover-designer-gradient legend {
+    padding: 0 0.375rem;
+  }
+
+  .cover-field input[type='color'] {
+    width: 100%;
+    min-height: 32px;
+    padding: 0.125rem 0.25rem;
+    border: 1px solid var(--ui-color-input);
+    border-radius: var(--ui-radius-lg);
+    background: var(--cover-surface);
+  }
+
+  .cover-icon-background {
+    align-items: end;
+  }
+
+  .cover-icon-transparent {
+    display: flex;
+    min-height: 32px;
+    align-items: center;
+    gap: 0.375rem;
+    color: var(--cover-muted);
+    font-size: 0.75rem;
+  }
+
+  @media (max-width: 760px) {
+    .cover-designer-inspector {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cover-designer :deep(.cover-stage-pane) {
+      order: -1;
+    }
   }
 }
 </style>
